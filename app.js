@@ -462,9 +462,11 @@
           <h2 class="auth-h">${reset ? 'Reset your password' : 'Sign in'}</h2>
           <p class="muted auth-sub">${reset ? 'Enter your email and we’ll send you a reset link.' : 'Use your portal email and password.'}</p>
           ${signedOutForIdle && !reset ? `<div class="notice">${icon('lock')}<span>You were signed out after ${Math.round(IDLE_MS / 60000)} minutes of inactivity.</span></div>` : ''}
-          <form id="auth-form">
+          <form id="auth-form" novalidate>
             <label>Email<input type="email" name="email" required autocomplete="email" placeholder="name@example.com"></label>
-            ${reset ? '' : '<label>Password<input type="password" name="password" required autocomplete="current-password"></label>'}
+            ${reset ? '' : `<label>Password<span class="pw-wrap"><input type="password" name="password" required autocomplete="current-password" id="auth-pw">
+              <button type="button" class="pw-toggle" id="pw-toggle" aria-label="Show password" aria-pressed="false">Show</button></span></label>`}
+            <div class="field-error" id="auth-err" role="alert" hidden></div>
             <button class="btn primary block" type="submit">${reset ? 'Send reset link' : 'Sign in'}</button>
           </form>
           <button class="btn-link" id="toggle-mode">${reset ? 'Back to sign in' : 'Forgot password?'}</button>
@@ -475,10 +477,27 @@
     </div>`;
     signedOutForIdle = false;
     $('#toggle-mode').onclick = () => renderLogin(reset ? 'login' : 'reset');
-    $('#auth-form').onsubmit = (e) => {
+    $('#pw-toggle')?.addEventListener('click', (e) => {
+      const pw = $('#auth-pw'), show = pw.type === 'password';
+      pw.type = show ? 'text' : 'password';
+      e.target.textContent = show ? 'Hide' : 'Show';
+      e.target.setAttribute('aria-pressed', String(show));
+      e.target.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    });
+    const authErr = (err) => {
+      const m = String(err?.message || err || '');
+      if (/invalid login|invalid credentials/i.test(m)) return 'That email and password don’t match. Check them, or use Forgot password below.';
+      if (/not confirmed/i.test(m)) return 'This account hasn’t been set up yet. Use the link in your invite email first.';
+      if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute, then try again.';
+      return friendlyError(err);
+    };
+    $('#auth-form').onsubmit = async (e) => {
       e.preventDefault();
-      const f = new FormData(e.target);
-      withBusy(e.target.querySelector('button'), async () => {
+      const f = new FormData(e.target), box = $('#auth-err'), btn = e.target.querySelector('button[type="submit"]');
+      box.hidden = true;
+      if (!f.get('email') || (!reset && !f.get('password'))) { box.textContent = reset ? 'Enter your email.' : 'Enter your email and password.'; box.hidden = false; return; }
+      btn.disabled = true;
+      try {
         if (reset) {
           const { error } = await sb.auth.resetPasswordForEmail(f.get('email'), {
             redirectTo: location.origin + location.pathname
@@ -490,7 +509,8 @@
           const { error } = await sb.auth.signInWithPassword({ email: f.get('email'), password: f.get('password') });
           if (error) throw error;
         }
-      });
+      } catch (err) { box.textContent = authErr(err); box.hidden = false; }
+      finally { if (btn.isConnected) btn.disabled = false; }
     };
   }
 
@@ -792,6 +812,22 @@
         : p === cur ? `Today is the last day of the pay period. Your timesheet for <strong>${esc(periodLabel(p))}</strong> is due.`
         : `Your timesheet for <strong>${esc(periodLabel(p))}</strong> hasn’t been submitted.`}</span>
       <button class="btn small primary" type="button" data-due="${p}">${status[p] === 'needs_signature' ? 'Check &amp; sign' : 'Fill it out'}</button></div>`).join('');
+    if (!box.innerHTML && state.view === 'calendar' && !state.profile.no_timesheet) {
+      const [mine, dr] = await Promise.all([
+        sb.from('timesheets').select('status, signed_at').eq('user_id', me()).eq('period_start', cur).maybeSingle(),
+        sb.from('timesheet_drafts').select('data').eq('period_start', cur).maybeSingle()
+      ]);
+      if (state.view !== 'calendar' || !box.isConnected) return;
+      const end = periodEnd(cur), dueDay = `${fmtDay(end)} ${monthDay(end)}`;
+      const t = mine.error ? null : mine.data;
+      const filled = new Set(((dr.error ? null : dr.data?.data?.entries) || []).filter((x) => x.in && x.out).map((x) => x.date)).size;
+      const [msg, btn] = t?.status === 'approved' ? ['approved', '']
+        : t?.status === 'submitted' ? ['submitted, waiting for approval', 'View']
+        : filled ? [`${filled} of ${PERIOD_DAYS} days filled in · due ${dueDay}`, 'Continue']
+        : [`not started · due ${dueDay}`, 'Start'];
+      box.innerHTML = `<div class="period-line"><span>${icon('clock')}Timesheet for this pay period, ${esc(periodLabel(cur))}: <strong>${esc(msg)}</strong></span>
+        ${btn ? `<button class="btn small" type="button" data-due="${cur}">${btn}</button>` : ''}</div>`;
+    }
     $$('[data-due]', box).forEach((b) => { b.onclick = () => { state.tsPeriod = b.dataset.due; showView('timesheets'); }; });
   }
 
@@ -802,7 +838,7 @@
     nav.hidden = !v;
     if (!v) { nav.innerHTML = ''; return; }
     const here = v === 'person' || v === 'tsfor' ? 'team' : v === 'audit' ? 'settings' : v;
-    const links = [['adminhome', 'Home'], ['review', 'Approvals'], ['payroll', 'Payroll'], ['team', 'People'],
+    const links = [['adminhome', 'Dashboard'], ['review', 'Approvals'], ['payroll', 'Payroll'], ['team', 'People'],
       ...(on('uniforms') ? [['uniadmin', 'Uniforms']] : []), ['settings', 'Settings']];
     nav.innerHTML = links.map(([k, l]) => `<button type="button" data-view="${k}" class="${k === here ? 'on' : ''}">${esc(l)}${k === 'review' ? ' <span class="count tab-count" hidden></span>' : ''}</button>`).join('');
     $$('button', nav).forEach((b) => { b.onclick = () => { showView(b.dataset.view); window.scrollTo(0, 0); }; });
@@ -826,7 +862,12 @@
     const el = $('#view');
     el.innerHTML = skeleton();
     try { await views[v](el); labelTables(el); }
-    catch (err) { el.innerHTML = `<div class="card"><p class="error-text">${esc(err.message)}</p></div>`; }
+    catch (err) {
+      console.error(err);
+      el.innerHTML = `<div class="card load-error"><h2>Couldn’t load ${esc(PAGE_HEADS[v]?.[0] || 'this page')}</h2>
+        <p class="muted">${esc(friendlyError(err))}</p><button type="button" class="btn primary" id="load-retry">Try again</button></div>`;
+      $('#load-retry').onclick = () => showView(v);
+    }
   }
 
   /* ---------------- timesheets: entry ---------------- */
@@ -1630,7 +1671,7 @@
       ? `${hrs(r.hours_worked)} worked × ${COMP_RATE} = ${hrs(r.hours)} comp hours` : hrs(r.hours);
   const hoursText = (r) => r.hours == null
     ? `${dayCount(r.start_date, r.end_date)} day${dayCount(r.start_date, r.end_date) > 1 ? 's' : ''}`
-    : `${r.type === 'comp_earned' ? '+' : r.type === 'comp' ? '−' : ''}${hrs(r.hours)} hrs`;
+    : `${hrs(r.hours)} hrs`;
   async function compBalances() {
     const { data, error } = await sb.rpc('comp_balances');
     if (error) throw error;
@@ -1726,10 +1767,26 @@
       use: { hours: 'Comp hours to use', reason: 'Reason (optional)', placeholder: '', submit: 'Request comp time off' },
       earn: { hours: 'Hours worked', reason: 'What for', placeholder: 'e.g. Court after shift, held over on a call', submit: 'Submit comp time earned' }
     };
+    // Total hours from the dates: days × the person's usual shift, until they type their own
+    let autoHours = null;
+    const shiftLen = () => (state.profile.usual_in && state.profile.usual_out ? calcHours(state.profile.usual_in, state.profile.usual_out) : 0);
+    function fillHours() {
+      if (mode === 'earn' || !shiftLen() || !form.start.value) return;
+      if (form.hours.value && !autoHours) return;   // they typed their own
+      const days = dayCount(form.start.value, form.end.value || form.start.value);
+      if (!(days > 0)) return;
+      autoHours = { days };
+      form.hours.value = round2(days * shiftLen());
+      updateHint();
+    }
     const updateHint = () => {
       hint.classList.remove('error-text');
       const want = Number(form.hours.value) || 0;
-      if (mode === 'off') { hint.textContent = 'Total hours: 12 for one shift, 24 for two.'; return; }
+      if (mode === 'off' || (mode === 'use' && autoHours)) {
+        const s = shiftLen();
+        if (autoHours && want) { hint.textContent = `Filled in as ${autoHours.days} day${autoHours.days === 1 ? '' : 's'} × ${hrs(s)} hours. Change it if you’re off on any of those days.`; if (mode === 'off') return; }
+        else if (mode === 'off') { hint.textContent = s ? `Your usual shift is ${hrs(s)} hours. Pick the dates and the total fills in.` : 'Total hours: 12 for one shift, 24 for two.'; return; }
+      }
       if (mode === 'earn') {
         hint.textContent = want
           ? `${hrs(want)} worked × ${COMP_RATE} = ${hrs(compCredit(want))} comp hours once approved (${hrs(balance + compCredit(want))} hrs after).`
@@ -1757,7 +1814,9 @@
     };
     $$('.to-mode button', el).forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
     form.hours.oninput = updateHint;
-    form.start.onchange = () => { if (!form.end.value || form.end.value < form.start.value) form.end.value = form.start.value; };
+    form.start.onchange = () => { if (!form.end.value || form.end.value < form.start.value) form.end.value = form.start.value; fillHours(); };
+    form.end.addEventListener('change', fillHours);
+    form.hours.addEventListener('input', () => { autoHours = null; });
     form.onsubmit = async (e) => {
       e.preventDefault();
       const hours = Number(form.hours.value);
@@ -1796,7 +1855,7 @@
         let action = '';
         if (mgr && r.status === 'pending' && canDecide(r)) action = `<button class="btn small" data-to="${r.id}">Review</button>`;
         else if (mgr) action = `<button class="btn small" data-to="${r.id}">View</button>`;
-        else action = `${r.status === 'pending' ? `<button class="btn small" data-cancel="${r.id}">Cancel</button> ` : ''}<button class="btn small" data-to="${r.id}">View</button>`;
+        else action = `${r.status === 'pending' ? ` <button class="btn small danger" data-cancel="${r.id}">Cancel request</button> ` : ''}<button class="btn small" data-to="${r.id}">View</button>`;
         return `<tr class="${r.type === 'comp_earned' ? 'is-earned' : ''}">
           ${mgr && mgr !== 'person' ? `<td>${esc(personName(r.user_id, 'Unknown'))}</td>` : ''}
           <td>${esc(r.type === 'comp_earned' ? fmtDate(r.start_date) : dateRange(r.start_date, r.end_date))}</td>
@@ -1934,7 +1993,7 @@
         <td class="note">${esc(uniformSummary(o))}</td>
         <td class="num">${money(uniformAmount(o))}</td>
         <td>${uniformBadge(o)}</td>
-        <td class="right">${!mgr && o.status === 'pending' ? `<button class="btn small" data-uo-cancel="${o.id}">Cancel</button> ` : ''}<button class="btn small" data-uo="${o.id}">${mgr && o.status === 'pending' && canApproveTimeOff() ? 'Review' : 'View'}</button></td>
+        <td class="right">${!mgr && o.status === 'pending' ? `<button class="btn small danger" data-uo-cancel="${o.id}">Cancel request</button> ` : ''}<button class="btn small" data-uo="${o.id}">${mgr && o.status === 'pending' && canApproveTimeOff() ? 'Review' : 'View'}</button></td>
       </tr>`).join('')}</tbody></table></div>`;
   }
   function bindUniformButtons(el, list) {
@@ -2079,19 +2138,19 @@
     };
     const adjThisYear = (adjR.data || []).filter((a) => a.fy_start === fy);
     const lineRow = () => `<tr>
-      <td class="it"><input class="uo-item" placeholder="Galls item # or link" maxlength="300"></td>
-      <td class="de"><input class="uo-desc" placeholder="Description &amp; color (e.g. Duty pants, black)" maxlength="200"></td>
-      <td><input class="uo-size" placeholder="Size" maxlength="40"></td>
-      <td><input class="uo-qty" type="number" min="1" max="99" step="1" value="1" inputmode="numeric" aria-label="Quantity"></td>
-      <td><input class="uo-price" type="number" min="0" step="0.01" placeholder="Price each" inputmode="decimal" aria-label="Price each"></td>
+      <td class="it"><label class="uo-l"><span class="uo-cap">Galls item # or link</span><input class="uo-item" placeholder="e.g. GL123" maxlength="300"></label></td>
+      <td class="de"><label class="uo-l"><span class="uo-cap">Description &amp; color</span><input class="uo-desc" placeholder="e.g. Duty pants, black" maxlength="200"></label></td>
+      <td><label class="uo-l"><span class="uo-cap">Size</span><input class="uo-size" maxlength="40"></label></td>
+      <td><label class="uo-l"><span class="uo-cap">Qty</span><input class="uo-qty" type="number" min="1" max="99" step="1" value="1" inputmode="numeric"></label></td>
+      <td><label class="uo-l"><span class="uo-cap">Price each</span><input class="uo-price" type="number" min="0" step="0.01" placeholder="$" inputmode="decimal"></label></td>
       <td class="num uo-line"></td>
       <td><button type="button" class="btn-link uo-del" aria-label="Remove this item">✕</button></td></tr>`;
 
     el.innerHTML = `
       <section class="card comp-card">
         <h2>Uniform allowance</h2>
-        <div class="comp-balance"><span class="comp-num">${money(b.balance)}</span> left of ${money(b.allowance)}</div>
-        <div class="hint" style="margin:0">${esc(fyLabel(fy))}. Resets Oct 1.${Number(b.pending) ? ` ${money(b.pending)} is waiting for approval, so you can request up to ${money(available)} more.` : ''}</div>
+        <div class="comp-balance">You can request up to <span class="comp-num">${money(available)}</span></div>
+        <div class="hint allow-break">${money(b.allowance)} allowance${Number(b.adjusted) ? ` ${Number(b.adjusted) > 0 ? '+' : '−'} ${money(Math.abs(b.adjusted))} adjusted` : ''} · ${money(b.spent)} spent${Number(b.pending) ? ` · ${money(b.pending)} waiting for approval` : ''}. ${esc(fyLabel(fy))}; resets Oct 1.</div>
         ${adjThisYear.length ? `<details class="fold"><summary><h3>Adjustments</h3></summary>
           <ul class="plain">${adjThisYear.map((a) => `<li>${Number(a.amount) > 0 ? '+' : '−'}${money(Math.abs(a.amount))} — ${esc(a.note)}</li>`).join('')}</ul></details>` : ''}
       </section>
@@ -2730,6 +2789,7 @@
             </div>`;
           }).join('')}
         </div>
+        <p class="hint cal-tap-hint">Tap a day to see what’s on it.</p>
       </section>
 
       <section class="card">
@@ -3401,7 +3461,7 @@
             ${mineR && mineR.status !== 'withdrawn' ? `<span class="badge badge-${mineR.status === 'requested' ? 'pending' : mineR.status === 'declined' ? 'denied' : 'approved'}">${REQ_LABEL[mineR.status]}</span>` : ''}</div>
           <div class="muted">${esc(fmtWhen(j.starts_at, j.ends_at, false))}${j.location ? ` · ${esc(j.location)}` : ''}${j.pay ? ` · <strong class="pay">${esc(j.pay)}</strong>` : ''}</div>
           ${j.details ? `<div class="job-details">${multiline(j.details)}</div>` : ''}
-          <div class="job-spots"><span class="spots ${full ? 'full' : ''}">${approved.length} of ${j.spots} spot${j.spots === 1 ? '' : 's'} filled</span>
+          <div class="job-spots"><span class="spots ${full ? 'full' : ''}">${full ? `All ${j.spots} spot${j.spots === 1 ? '' : 's'} filled` : `${j.spots - approved.length} of ${j.spots} spot${j.spots === 1 ? '' : 's'} open`}</span>
             ${approved.length ? ` · ${approved.map((r) => `<span class="chip muted-chip">${esc(dirName(r.user_id))}</span>`).join(' ')}` : ''}</div>
           ${isManager() && pending.length ? `<div class="job-requests"><strong>Requests (${pending.length}):</strong>
             ${pending.map((r) => `<div class="req-row"><span>${esc(dirName(r.user_id))}${r.note ? ` <span class="muted">— ${esc(r.note)}</span>` : ''} <span class="muted">· ${esc(new Date(r.created_at).toLocaleString())}</span></span>

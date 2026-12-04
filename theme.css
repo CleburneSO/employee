@@ -640,3 +640,106 @@
   .readiness .rd-miss strong { color: var(--danger); }
   .readiness .hint { margin: .15rem 0 0; }
 }
+
+/* =====================================================================================
+   Readability and wording pass: contrast floor, 12px minimum labels, no side stripes,
+   calendar, sign-in, uniforms, errors
+   ===================================================================================== */
+:root, :root[data-theme="light"] { --faint: #666e62; }
+@media screen {
+  :root[data-theme="dark"] { --faint: #8a938a; --sb-muted: #8f988b; }
+  :root[data-theme="dark"] ::placeholder { color: var(--faint); }
+  .tag-pin, :root[data-theme="dark"] .tag-pin { color: #8a5f14; }
+  :root[data-theme="dark"] .tag-pin { color: var(--gold); }
+
+  /* nothing smaller than 12px */
+  .tag { font-size: .75rem; }
+  .nav-label { font-size: .75rem; }
+  table.entry .d-wd { font-size: .72rem; }
+
+  /* tints and full borders instead of a coloured bar down one side */
+  .notice, :root[data-theme="dark"] .notice { border-left-width: 1px; }
+  .notice.warn, :root[data-theme="dark"] .notice.warn { border-left-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+  .due-wrap .notice, :root[data-theme="dark"] .due-wrap .notice { border-left: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); }
+  .notice.ok, :root[data-theme="dark"] .notice.ok { border-left-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+  .toast { border-left: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line)); }
+  .toast.error, :root[data-theme="dark"] .toast.error { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); }
+  .ann, :root[data-theme="dark"] .ann { border-left: 1px solid var(--line); }
+  .ann.pinned, :root[data-theme="dark"] .ann.pinned { border-color: color-mix(in srgb, var(--gold) 40%, var(--line)); }
+  .tile.alert, :root[data-theme="dark"] .tile.alert { box-shadow: var(--shadow-sm); border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); }
+  .ev, :root[data-theme="dark"] .ev { border-style: solid; border-width: 1px; border-color: color-mix(in srgb, currentColor 28%, transparent); }
+  @media (max-width: 760px) {
+    table.list tr.is-earned, :root[data-theme="dark"] table.list tr.is-earned { box-shadow: var(--shadow-sm); border-color: color-mix(in srgb, var(--primary) 35%, var(--line)); }
+    table.list tr.is-me, :root[data-theme="dark"] table.list tr.is-me { box-shadow: var(--shadow-sm); border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); }
+  }
+
+  /* calendar: "you're on it" is gold, not alarm red; titles get two lines on big screens */
+  .mine-dot, :root[data-theme="dark"] .mine-dot { background: var(--gold); }
+  .tag-mine, :root[data-theme="dark"] .tag-mine { background: var(--gold-soft); color: #8a5f14; }
+  :root[data-theme="dark"] .tag-mine { color: var(--gold); }
+  .agenda li.is-mine, :root[data-theme="dark"] .agenda li.is-mine { background: color-mix(in srgb, var(--gold-soft) 55%, transparent); border-radius: 8px; }
+  @media (min-width: 761px) {
+    .ev { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; padding: 2px 6px; }
+  }
+  @media (max-width: 760px) {
+    /* phones: a row of dots per day; tap the day to see what's on it */
+    .cal-day .ev, :root[data-theme="dark"] .cal-day .ev { display: inline-block; width: 8px; height: 8px; margin: 0 2px 0 0; padding: 0; border: 0; border-radius: 50%; vertical-align: top; }
+    .cal-day .ev-training { background: #8fae5a; } .cal-day .ev-court { background: #e0a23a; } .cal-day .ev-holiday { background: #b86fc8; }
+    .cal-day .ev-other { background: #8a96a8; } .cal-day .ev-personal { background: #3aa3b8; } .cal-day .ev-offduty { background: #4f8fd6; }
+    .cal-day .ev.ev-is-mine { box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--gold); }
+    .cal-tap-hint { display: block; margin: .5rem 0 0; }
+  }
+  .cal-tap-hint { display: none; }
+
+  /* this pay period, at a glance */
+  .period-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; padding: .65rem .9rem;
+    border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); font-size: .9rem; }
+  .period-line > span { display: flex; align-items: center; gap: .5rem; }
+  .period-line .ic { color: var(--primary); }
+
+  /* sign-in: password show/hide, errors under the form */
+  .pw-wrap { position: relative; display: block; }
+  .pw-wrap input { width: 100%; padding-right: 4.2rem; }
+  .pw-toggle { position: absolute; right: .35rem; top: calc(.35rem + 4px); height: 30px; min-width: 3.4rem; border: 0; border-radius: 6px; background: transparent;
+    color: var(--primary); font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; }
+  .pw-toggle:hover { background: var(--surface-2); }
+  #auth-err { margin: -.25rem 0 .8rem; }
+
+  /* a page that couldn't load */
+  .load-error h2 { margin: 0 0 .35rem; }
+  .load-error p { margin: 0 0 1rem; }
+
+  /* uniforms */
+  .allow-break { margin: .2rem 0 0; }
+  .comp-balance .comp-num { margin-left: .15rem; }
+  .uo-l { display: block; margin: 0; font-weight: 500; }
+  .uo-cap { display: none; }
+  #uo-rows tr:only-child .uo-del { visibility: hidden; }
+  @media (max-width: 760px) {
+    .uo-cap { display: block; margin-bottom: .2rem; font-size: .75rem; font-weight: 600; color: var(--muted); }
+    .uo-l input { margin-top: 0; }
+  }
+
+  /* off-duty: open spots are information, not success */
+  .spots, .spots.full { color: var(--text); }
+
+  /* the footer line on app pages is one quiet line */
+  @media (max-width: 640px) { .main-col .site-foot > div:last-child { display: none; } }
+}
+@media screen {
+  @media (max-width: 760px) {
+    /* phone month: day number on its own line, then a row of dots */
+    .cal-day, :root[data-theme="dark"] .cal-day { display: grid; grid-template-columns: repeat(4, 8px); grid-auto-rows: min-content; column-gap: 3px; row-gap: 3px; align-content: start; }
+    .cal-day > :not(.ev) { grid-column: 1 / -1; justify-self: start; }
+    .cal-day .ev, :root[data-theme="dark"] .cal-day .ev { width: 8px; height: 8px; margin: 0; box-shadow: none; outline: 0; }
+    :root[data-theme] .cal-day .ev.ev-training { background: #8fae5a; } :root[data-theme] .cal-day .ev.ev-court { background: #e0a23a; }
+    :root[data-theme] .cal-day .ev.ev-holiday { background: #b86fc8; } :root[data-theme] .cal-day .ev.ev-other { background: #8a96a8; }
+    :root[data-theme] .cal-day .ev.ev-personal { background: #3aa3b8; } :root[data-theme] .cal-day .ev.ev-offduty { background: #4f8fd6; }
+    :root[data-theme] .cal-day .ev.ev-is-mine { box-shadow: 0 0 0 1.5px var(--card), 0 0 0 3px var(--gold); }
+    .cal-day .ev > * { display: none; }
+    .cal-num .mine-dot { display: none; }
+    #uo-rows tr:only-child td.uo-line:empty, #uo-rows tr:only-child td:last-child { display: none; }
+  }
+  .period-line > span { display: block; }
+  .period-line .ic { margin: -2px .4rem 0 0; }
+}
