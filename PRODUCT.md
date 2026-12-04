@@ -13,7 +13,7 @@ web
 - **Managers (the sheriff and chief deputy):** approvals, payroll printouts and CSV export, people and roles, special duties, uniforms, announcements and settings.
 - **Site owner:** a manager who also has the audit log and backups.
 
-Open: which device most staff use (phone, office computer or both) is not confirmed. The portal has a phone layout and installs as an app (manifest, icons), so treat both as real until answered.
+Devices: phones and office computers are used about equally. Deputies often work from a phone in the field (the portal installs as an app); managers and payroll work mostly at office computers. Both layouts are first-class.
 
 ## Product Purpose
 
@@ -56,4 +56,4 @@ Real product: the features above are built and in use. No testimonials, usage nu
 
 ## Accessibility & Inclusion
 
-No formal standard confirmed. Respect reduced motion and keep text readable in both the dark default and light themes.
+No formal standard is required (confirmed). Respect reduced motion and keep text readable in both the dark default and light themes.
