@@ -500,9 +500,9 @@
 
   /* signature: a line to sign on; it goes away once you start */
   .sig-box { position: relative; }
-  .sig-line { position: absolute; left: 1.1rem; right: 5.5rem; bottom: 1.5rem; display: flex; align-items: baseline; gap: .5rem; padding-bottom: .3rem;
+  .sig-box .sig-line { position: absolute; left: 1.1rem; right: 5.5rem; bottom: 1.5rem; display: flex; align-items: baseline; gap: .5rem; padding-bottom: .3rem;
     border-bottom: 1.5px solid #9aa092; color: #7d8476; font-size: .85rem; font-weight: 600; pointer-events: none; }
-  .sig-line span { font-size: 1.15rem; color: #5d6457; }
+  .sig-box .sig-line span { font-size: 1.15rem; color: #5d6457; }
   .sig-box.signed .sig-line { border-bottom-color: #d5d8cf; color: transparent; }
   .sig-box.signed .sig-line span { color: transparent; }
   fieldset.sign label { margin-top: .9rem; }
@@ -571,7 +571,7 @@
 
     .ts-bar { margin: 1rem -.9rem -1rem; padding: .7rem .9rem calc(.7rem + env(safe-area-inset-bottom)); border-radius: 0 0 9px 9px; }
     .ts-bar .btn.primary { flex: none; }
-    .sig-line { right: 4.8rem; left: .8rem; }
+    .sig-box .sig-line { right: 4.8rem; left: .8rem; }
     .fill-week { gap: .25rem; }
     .fill-day { min-height: 52px; }
   }
