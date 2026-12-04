@@ -576,3 +576,67 @@
     .fill-day { min-height: 52px; }
   }
 }
+
+/* =====================================================================================
+   Approvals, payroll, dashboard
+   ===================================================================================== */
+@media screen {
+  /* the paper form keeps its own black-on-white table, whatever the theme does to tables */
+  .sheet th, .sheet td, :root[data-theme="dark"] .sheet th, :root[data-theme="dark"] .sheet td { background: #fff; color: #000; text-transform: none; letter-spacing: 0; white-space: normal; }
+  .sheet table tr:hover, .sheet table tbody tr:hover { background: transparent; }
+
+  /* timesheet summary: phones read this; the paper form sits behind "View as printed" */
+  .ts-summary { display: none; }
+  .ts-summary dl { margin: 0 0 .6rem; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
+  .ts-summary .sum-row { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem .85rem; border-bottom: 1px solid var(--line); }
+  .ts-summary .sum-row:last-child { border-bottom: 0; }
+  .ts-summary dt { color: var(--text); }
+  .ts-summary dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .ts-summary .sum-total { background: var(--surface-2); font-size: 1.05rem; }
+  .ts-summary .sum-flags { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .5rem; }
+  .ts-summary .hint { margin: 0 0 .75rem; }
+  @media (max-width: 760px) {
+    .ts-summary { display: block; }
+    #modal-body:not(.show-sheet) .sheet-scroll { display: none; }
+    #modal-body.show-sheet .sheet-scroll { overflow-x: auto; margin: 0 -1rem; padding: 0 1rem .5rem; -webkit-overflow-scrolling: touch; }
+    #modal-body.show-sheet .sheet-scroll .sheet { width: 7.5in; max-width: none; }
+    /* the decision stays at the bottom of the screen */
+    #modal-body .review { position: sticky; bottom: 0; z-index: 5; margin: .75rem -1rem 0; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom));
+      background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(0, 0, 0, .18); }
+    #modal-body .review label { margin-bottom: .55rem; }
+    #modal-body .review textarea { min-height: 56px; }
+    #modal-body .review .actions { margin-top: 0; display: grid; grid-template-columns: 1fr 1fr; }
+    #modal-body .review .actions .btn { min-height: 44px; }
+  }
+
+  /* Approvals: tick several to approve together */
+  table.list th.pick, table.list td.pick { width: 2.6rem; text-align: center; }
+  table.list td.pick input, table.list th.pick input { width: 1.15rem; height: 1.15rem; margin: 0; }
+  @media (max-width: 760px) {
+    table.list.bulk tr { position: relative; padding-left: 2.6rem; }
+    table.list.bulk td.pick { position: absolute; left: .85rem; top: .95rem; width: auto; display: block !important; }
+    table.list.bulk thead { display: none; }
+  }
+
+  /* Dashboard: only what's waiting, each with its action */
+  .todo { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+  .todo-item { display: flex; align-items: center; gap: 1rem; width: 100%; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .12s, background .12s; }
+  .todo-item:hover { border-color: var(--gold); background: color-mix(in srgb, var(--gold-soft) 50%, var(--surface-2)); }
+  .todo-n { flex: none; min-width: 2.6rem; font-size: 1.6rem; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; text-align: center; }
+  .todo-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1rem; }
+  .todo-t span { color: var(--muted); font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .todo-go { flex: none; color: var(--primary); font-weight: 600; font-size: .88rem; }
+  .todo-clear { display: flex; align-items: center; gap: .55rem; margin: 0; color: var(--muted); }
+  .todo-clear .ic { color: var(--ok); }
+  @media (max-width: 640px) { .todo-go { display: none; } .todo-item { gap: .75rem; padding: .75rem .8rem; } }
+
+  /* Payroll: who's in for the chosen pay period */
+  .readiness { margin: .25rem 0 .25rem; padding: .75rem .9rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+  .readiness .rd-line { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; margin-bottom: .2rem; }
+  .readiness .rd strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+  .readiness .rd-ok strong { color: var(--ok); }
+  .readiness .rd-wait strong { color: var(--warn); }
+  .readiness .rd-miss strong { color: var(--danger); }
+  .readiness .hint { margin: .15rem 0 0; }
+}
