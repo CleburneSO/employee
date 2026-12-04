@@ -158,10 +158,41 @@
     toast._t = setTimeout(() => t.classList.add('hidden'), 4000);
   }
 
+  // An error that belongs to one place on the form: shown next to it, not just in a toast
+  class FieldError extends Error { constructor(msg, el) { super(msg); this.el = el; } }
+  function clearFieldErrors(root = document) {
+    $$('.field-error', root).forEach((x) => x.remove());
+    $$('.has-error', root).forEach((x) => x.classList.remove('has-error'));
+  }
+  function showFieldError(el, msg) {
+    clearFieldErrors(el.closest('form') || document);
+    el.classList.add('has-error');
+    const box = document.createElement('div');
+    box.className = 'field-error'; box.setAttribute('role', 'alert'); box.textContent = msg;
+    if (el.tagName === 'TR') {   // a timesheet row: the message goes on its own line under the row
+      const tr = document.createElement('tr'); tr.className = 'field-error-row';
+      const td = document.createElement('td'); td.colSpan = 6; td.appendChild(box); tr.appendChild(td);
+      el.after(tr);
+    } else el.after(box);
+    el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+    const f = el.matches('input, select, textarea') ? el : $('input, select, textarea', el);
+    f?.focus({ preventScroll: true });
+  }
+  // Raw database / network messages people shouldn't have to read
+  const friendlyError = (err) => {
+    const m = String(err?.message || err || '');
+    if (/failed to fetch|networkerror|load failed/i.test(m)) return 'Couldn’t reach the server. Check your connection and try again.';
+    if (/cannot read|undefined|null|is not a function|unexpected token/i.test(m)) return 'Something went wrong on this page. Try again, and tell your supervisor if it keeps happening.';
+    return m;
+  };
   async function withBusy(btn, fn) {
     if (btn) btn.disabled = true;
     try { await fn(); }
-    catch (err) { toast(err.message || String(err), true); }
+    catch (err) {
+      if (err instanceof FieldError && err.el?.isConnected) showFieldError(err.el, err.message);
+      toast(friendlyError(err), true);
+      if (!(err instanceof FieldError)) console.error(err);
+    }
     finally { if (btn && btn.isConnected) btn.disabled = false; }
   }
 
@@ -179,16 +210,66 @@
     });
   }
 
+  let modalReturn = null, modalOnClose = null, modalIntercept = null;
   function openModal(html) {
+    const m = $('#modal'), wasOpen = !m.classList.contains('hidden');
+    if (!wasOpen) modalReturn = document.activeElement;
     $('#modal-body').innerHTML = html;
     labelTables($('#modal-body'));
-    $('#modal').classList.remove('hidden');
-    $('#modal').scrollTop = 0;
+    const h = $('#modal-body h2, #modal-body h3, #modal-body .modal-head');
+    if (h) { h.id = h.id || 'modal-title'; m.setAttribute('aria-labelledby', h.id); } else m.removeAttribute('aria-labelledby');
+    m.classList.remove('hidden');
+    m.scrollTop = 0;
+    (h || $('.modal-close', m)).setAttribute('tabindex', '-1');
+    (h || $('.modal-close', m)).focus({ preventScroll: true });
   }
-  function closeModal() { $('#modal').classList.add('hidden'); $('#modal-body').innerHTML = ''; }
+  function closeModal() {
+    const m = $('#modal');
+    if (m.classList.contains('hidden')) return;
+    if (modalIntercept) { const f = modalIntercept; modalIntercept = null; return f(); }   // a question on top of a pop-up: back to the pop-up
+    m.classList.add('hidden'); $('#modal-body').innerHTML = '';
+    const cb = modalOnClose; modalOnClose = null; cb?.();
+    if (modalReturn?.isConnected) modalReturn.focus({ preventScroll: true });
+    modalReturn = null;
+  }
   $('#modal .modal-close').onclick = closeModal;
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeModal();
+    if (e.key === 'Tab' && !$('#modal').classList.contains('hidden')) {   // keep Tab inside the pop-up
+      const f = $$('#modal button, #modal [href], #modal input, #modal select, #modal textarea, #modal [tabindex]:not([tabindex="-1"])').filter((x) => !x.disabled && x.offsetParent);
+      if (!f.length) return;
+      const a = f[0], z = f[f.length - 1];
+      if (e.shiftKey && (document.activeElement === a || !$('#modal').contains(document.activeElement))) { e.preventDefault(); z.focus(); }
+      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+    }
+  });
+  // The portal's one confirmation dialog (instead of the browser's confirm()). Resolves true / false.
+  // Asked from inside an open pop-up, it sits on top of it and hands the pop-up back untouched.
+  function askConfirm({ title, body = '', ok = 'OK', cancel = 'Cancel', danger = false }) {
+    return new Promise((resolve) => {
+      const m = $('#modal'), mb = $('#modal-body');
+      const stacked = !m.classList.contains('hidden');
+      const saved = stacked ? [...mb.childNodes] : null, savedLabel = m.getAttribute('aria-labelledby'), savedScroll = m.scrollTop;
+      const back = document.activeElement;
+      if (stacked) saved.forEach((n) => n.remove());
+      openModal(`<h2>${esc(title)}</h2>${body ? `<div class="confirm-body">${body}</div>` : ''}
+        <div class="row confirm-actions"><button type="button" class="btn ${danger ? 'danger' : 'primary'}" id="cf-ok">${esc(ok)}</button>
+        <button type="button" class="btn" id="cf-no">${esc(cancel)}</button></div>`);
+      const finish = (v) => {
+        if (stacked) {
+          modalIntercept = null;
+          mb.innerHTML = ''; saved.forEach((n) => mb.appendChild(n));
+          if (savedLabel) m.setAttribute('aria-labelledby', savedLabel);
+          m.scrollTop = savedScroll; back?.focus?.({ preventScroll: true });
+        } else { modalOnClose = null; closeModal(); }
+        resolve(v);
+      };
+      if (stacked) modalIntercept = () => finish(false); else modalOnClose = () => resolve(false);
+      $('#cf-ok').onclick = () => finish(true);
+      $('#cf-no').onclick = () => finish(false);
+    });
+  }
 
   function downloadCSV(filename, rows) {
     const csv = rows.map((r) => r.map((v) => {
@@ -903,12 +984,35 @@
     const paid = base - over + special;
     $('#ts-total').textContent = hrs(worked);
     $('#ts-paid').textContent = hrs(paid);
+    if ($('#ts-bar-paid')) $('#ts-bar-paid').textContent = hrs(paid);
+    LEAVE_TYPES.forEach(([k, l, line]) => {
+      const n = $(`#ln-${line}`); if (!n) return;
+      n.hidden = !leaveSum[line];
+      n.textContent = leaveSum[line] ? `${hrs(leaveSum[line])} from your ${l} time blocks above. ` : '';
+    });
     if ($('#ts-cap-row')) { $('#ts-cap-row').hidden = !over; $('#ts-cap').textContent = hrs(over); }
     const warn = $('#ts-warn');
     if (x.sick_hours > 0 && worked + x.holiday_hours + x.sick_hours > 80) {
       warn.textContent = `Heads up: worked + holiday + sick comes to ${hrs(worked + x.holiday_hours + x.sick_hours)} hours. Sick leave stops once you reach 80 hours (including holiday hours).`;
       warn.classList.remove('hidden');
     } else warn.classList.add('hidden');
+  }
+
+  // What a signature certifies, in one look, before it's sent
+  function reviewBeforeSigning({ period, worked, extras, duty_hours, paid, days, replacing }) {
+    const line = (l, v, strong) => `<tr${strong ? ' class="total"' : ''}><th>${esc(l)}</th><td class="num">${hrs(v)}</td></tr>`;
+    const duties = duty_hours.filter((d) => d.hours > 0).map((d) => line(state.duties.find((x) => x.id === d.duty_id)?.label || 'Special duty', d.hours)).join('');
+    return askConfirm({
+      title: `Sign your timesheet for ${periodLabel(period)}?`,
+      body: `<p>You’re certifying these hours are accurate and true.${replacing ? ' This replaces the timesheet you already sent.' : ''}</p>
+        <div class="table-wrap"><table class="grid review-sum"><tbody>
+          ${line(`Hours worked (${days} day${days === 1 ? '' : 's'})`, round2(worked))}
+          ${EXTRA_HOURS.filter(([k]) => extras[k] > 0).map(([k, l]) => line(l.replace(/^Total /, ''), extras[k])).join('')}
+          ${duties}
+          ${line('To be paid', paid, true)}
+        </tbody></table></div>`,
+      ok: 'Sign & submit', cancel: 'Go back and check'
+    });
   }
 
   const TS_RECENT = 4;   // how many past timesheets to list before "Show all"
@@ -947,19 +1051,23 @@
       <section class="card">
         <h2>${other ? `Timesheet for ${esc(other.full_name)}` : 'Submit a timesheet'}</h2>
         ${other ? `<p class="notice">You’re filling this out for ${esc(other.full_name)}. When you save it, it goes to them to check and sign, then it comes back for approval like any other timesheet.</p>` : ''}
-        <form id="ts-form" autocomplete="off">
+        <form id="ts-form" autocomplete="off" novalidate>
           <div class="row">
             <label>Pay period${periodSelect('ts-period', state.tsPeriod || currentPeriod(), mine.map((t) => t.period_start))}</label>
           </div>
           <div class="usual-bar" id="ts-usual" ${other ? 'hidden' : ''}><span class="usual-label">My usual hours</span>${usualPicker(state.profile.usual_in, state.profile.usual_out)}
-            <span class="hint" id="ts-usual-hint">${hasUsual() ? 'Pick <strong>★</strong> in a Time in list to fill in your usual shift.' : 'Your usual shift will show at the top of each Time in list.'}</span></div>
+            <span class="hint" id="ts-usual-hint">${hasUsual() ? 'Use <strong>Fill my usual shift</strong> below, or pick <strong>★</strong> at the top of any Time in list.' : 'Set your usual hours to fill in your shift with one tap.'}</span></div>
           <div id="ts-status" class="notice hidden"></div>
           <div id="ts-draft-note" class="notice hidden"></div>
           <div id="ts-holiday" class="notice holiday-note hidden"></div>
+          <div class="ts-tools">
+            <button type="button" class="btn small" id="ts-fill">${icon('clock')}${other ? 'Fill in a shift…' : 'Fill my usual shift…'}</button>
+          </div>
+          <div class="ts-days"><div class="ts-cols" aria-hidden="true"><span>Day</span><span>In</span><span>Out</span><span>Hrs</span><span></span></div>
           <div class="table-wrap"><table class="grid entry">
             <thead><tr><th>Date</th><th>Time in</th><th>Time out</th><th class="num">Hours</th><th>Explanation of overtime or absences</th></tr></thead>
             <tbody id="ts-rows"></tbody>
-          </table></div>
+          </table></div></div>
           <p class="hint">Took a day off? Enter the hours and pick <strong>Vacation</strong>, <strong>Sick</strong> or <strong>Floating holiday</strong>; they’re added to that line below (you can still change the line). Tap <strong>+</strong> by a date to add another block of time${segDuties.length ? ' (e.g. Traffic OT)' : ''}. Overnight shifts work automatically.</p>
 
           <div class="table-wrap"><table class="grid extras">
@@ -968,11 +1076,11 @@
               ${EXTRA_HOURS.map(([k, label, hint]) => `<tr>
                 <th><label for="x-${k}">${esc(label)}</label></th>
                 <td><input type="number" id="x-${k}" min="0" step="0.25" placeholder="0" inputmode="decimal"></td>
-                <td class="hint">${esc(hint)}</td></tr>`).join('')}
+                <td class="hint"><span class="leave-note" id="ln-${k}" hidden></span>${esc(hint)}</td></tr>`).join('')}
               ${myDuties.map((d) => `<tr class="duty-row${d.paid === false ? ' unpaid' : ''}">
-                <th><label for="d-${d.id}">${esc(d.label)}</label> <span class="chip">${esc(d.name)}</span></th>
+                <th><label for="d-${d.id}">${esc(d.label)}</label></th>
                 <td><input type="number" id="d-${d.id}" class="duty-input" data-duty="${d.id}" data-paid="${d.paid === false ? 'false' : 'true'}" min="0" step="0.25" placeholder="0" inputmode="decimal"></td>
-                <td class="hint">${esc(d.note)}${d.paid === false && !/not added/i.test(d.note || '') ? ' <em>Not added to Hours To Be Paid.</em>' : ''}<span class="auto-note">Filled in from your ${esc(d.name)} time blocks above.</span></td></tr>`).join('')}
+                <td class="hint">${esc(d.note)}${d.paid === false && !/not added/i.test(d.note || '') ? ' <em>Not added to Hours To Be Paid.</em>' : ''}<span class="auto-note">Filled in from your ${esc(d.name)} blocks above.</span></td></tr>`).join('')}
               ${Number((other || state.profile).hours_cap) ? `<tr class="total" id="ts-cap-row" hidden><th>Comp Time Earned (over ${hrs((other || state.profile).hours_cap)} hours)</th><td class="num" id="ts-cap">0</td>
                 <td class="hint">Hours over the ${hrs((other || state.profile).hours_cap)}-hour cap. Not paid; kept by HR as comp time. Special duties are still paid.</td></tr>` : ''}
               <tr class="total"><th>Total Hours To Be Paid</th><td class="num" id="ts-paid">0</td><td></td></tr>
@@ -981,21 +1089,22 @@
           <div id="ts-warn" class="notice warn hidden"></div>
 
           ${other ? `<label>What did you fill in or change? (${esc(first)} will see this)<textarea id="ts-prep-note" rows="2" maxlength="500" placeholder="e.g. Turned in a paper timesheet / Out time on 10/4 was 17:00"></textarea></label>
-          <div class="row submit-row"><button class="btn primary" type="submit" id="ts-submit">Save for ${esc(first)} to sign</button></div>` : `
+` : `
           <fieldset class="sign">
             <legend>Employee signature</legend>
-            <p class="sign-statement">${esc(SIGN_STATEMENT)}</p>
-            <div class="sig-box">
-              <canvas id="sig"></canvas>
+            <div class="sig-box" id="sig-box">
+              <canvas id="sig" aria-label="Signature box: sign with your mouse or finger"></canvas>
+              <span class="sig-line" aria-hidden="true"><span>×</span>Sign here</span>
               <button type="button" class="btn small" id="sig-clear">Clear</button>
             </div>
-            <p class="hint">Sign above with your mouse or finger.</p>
-            <label>Type your full name<input id="ts-name" required autocomplete="name"></label>
-            <label class="check"><input type="checkbox" id="ts-agree">
+            <label>Type your full name<input id="ts-name" autocomplete="name"></label>
+            <label class="check" id="ts-agree-label"><input type="checkbox" id="ts-agree">
               <span>I agree the time reported is accurate and true, and that my electronic signature is the legal equivalent of my handwritten signature.</span></label>
-          </fieldset>
-          <div class="row submit-row"><button class="btn primary" type="submit" id="ts-submit">Sign &amp; submit</button>
-            <span class="hint" id="ts-draft" aria-live="polite"></span></div>`}
+          </fieldset>`}
+          <div class="ts-bar">
+            <div class="ts-bar-sum"><span class="ts-bar-n" id="ts-bar-paid">0</span><span class="ts-bar-l">hrs to be paid</span><span class="hint" id="ts-draft" aria-live="polite"></span></div>
+            <button class="btn primary" type="submit" id="ts-submit">${other ? `Save for ${esc(first)} to sign` : 'Review &amp; sign'}</button>
+          </div>
         </form>
       </section>
       ${other ? '' : `<section class="card"><h2>My timesheets <span class="count muted-count">${mine.length}</span></h2>
@@ -1013,7 +1122,58 @@
       e.target.remove();
     });
     const pad = other ? null : createSignaturePad($('#sig'));
-    if (pad) $('#sig-clear').onclick = () => pad.clear();
+    if (pad) {
+      $('#sig').addEventListener('pointerdown', () => { $('#sig-box').classList.add('signed'); $('#sig-box').classList.remove('has-error'); $('#sig-box + .field-error')?.remove(); });
+      $('#sig-clear').onclick = () => { pad.clear(); $('#sig-box').classList.remove('signed'); };
+    }
+    $('#ts-form').addEventListener('input', (e) => {
+      const host = e.target.closest('.has-error');
+      if (!host) return;
+      host.classList.remove('has-error');
+      (host.tagName === 'TR' ? host.nextElementSibling?.classList.contains('field-error-row') && host.nextElementSibling : host.nextElementSibling?.classList.contains('field-error') && host.nextElementSibling)?.remove();
+    });
+    // Fill a shift on several days at once: the usual shift, or the times from a day already filled in
+    $('#ts-fill').addEventListener('click', () => {
+      const firstRows = $$('#ts-rows tr.seg-first');
+      const filled = firstRows.filter((tr) => $('.t-in', tr).value && $('.t-out', tr).value);
+      const last = filled[filled.length - 1];
+      const choices = [];
+      if (hasUsual()) choices.push(['usual', `${other ? 'Their' : 'My'} usual shift, ${shiftText(usualOf().usual_in, usualOf().usual_out)}`, usualOf().usual_in, usualOf().usual_out]);
+      if (last) {
+        const li = $('.t-in', last).value, lo = $('.t-out', last).value;
+        if (!choices.some((c) => c[2] === li && c[3] === lo)) choices.push(['last', `Same as ${last.dataset.label}, ${shiftText(li, lo)}`, li, lo]);
+      }
+      if (!choices.length) {
+        openModal(`<h2>Fill in a shift</h2><p>Set ${other ? 'their' : 'your'} usual hours at the top of the form first, or fill in one day; then you can copy it to other days here.</p>
+          <div class="row confirm-actions"><button type="button" class="btn primary" id="fill-ok">OK</button></div>`);
+        $('#fill-ok').onclick = closeModal;
+        return;
+      }
+      const days = firstRows.map((tr) => ({ iso: tr.dataset.date, label: tr.dataset.label, has: !!($('.t-in', tr).value || $('.t-out', tr).value) }));
+      const wk = (i) => days.slice(i * 7, i * 7 + 7);
+      openModal(`<h2>Fill in a shift</h2>
+        <fieldset class="fill-shift"><legend>Shift</legend>${choices.map(([k, l], i) => `<label class="check"><input type="radio" name="fill-which" value="${k}" ${i ? '' : 'checked'}><span>${esc(l)}</span></label>`).join('')}</fieldset>
+        <p class="hint">Tap the days you worked it. Days that already have times are left alone.</p>
+        ${[0, 1].map((w) => wk(w).length ? `<div class="fill-week">${wk(w).map((d) => `<label class="fill-day${d.has ? ' is-filled' : ''}"><input type="checkbox" value="${d.iso}" ${d.has ? 'disabled' : ''}>
+          <span class="fd-wd">${esc(fmtDay(d.iso))}</span><span class="fd-d">${esc(monthDay(d.iso))}</span>${d.has ? '<span class="fd-x">filled</span>' : ''}</label>`).join('')}</div>` : '').join('')}
+        <div class="row confirm-actions"><button type="button" class="btn primary" id="fill-ok" disabled>Fill 0 days</button><button type="button" class="btn" id="fill-no">Cancel</button></div>`);
+      const okBtn = $('#fill-ok');
+      const count = () => { const n = $$('.fill-day input:checked').length; okBtn.disabled = !n; okBtn.textContent = `Fill ${n} day${n === 1 ? '' : 's'}`; };
+      $$('.fill-day input').forEach((c) => c.addEventListener('change', count));
+      $('#fill-no').onclick = closeModal;
+      okBtn.onclick = () => {
+        const which = $('input[name="fill-which"]:checked').value;
+        const [, , fi, fo] = choices.find((c) => c[0] === which);
+        $$('.fill-day input:checked').map((c) => c.value).forEach((iso) => {
+          const tr = $(`#ts-rows tr.seg-first[data-date="${iso}"]`);
+          if (!tr || $('.t-in', tr).value || $('.t-out', tr).value) return;
+          $('.t-in', tr).value = fi; $('.t-out', tr).value = fo;
+          tr.classList.remove('has-error');
+        });
+        closeModal();
+        recalc(); queueDraft();
+      };
+    });
     // ★ usual: fill in the person's usual shift (both times from Time in; just the end from Time out)
     const applyUsual = (e) => {
       const sel = e.target;
@@ -1140,8 +1300,14 @@
         } else if (existing.status === 'rejected') {
           note.innerHTML = `This timesheet was sent back${existing.manager_note ? `: <em>${esc(existing.manager_note)}</em>` : '.'} Fix it and sign again to resubmit.`;
         } else {
-          note.textContent = 'You already submitted this pay period. Submitting again replaces it and needs a new signature.';
+          const just = state.tsJustSubmitted === p;
+          note.className = 'notice ok receipt';
+          note.innerHTML = `${icon('check')}<div><strong>${just ? 'Signed and submitted' : 'Submitted'} ${esc(fmtShort(isoDate(new Date(existing.signed_at))))} at ${esc(fmtTime(existing.signed_at))}.</strong>
+            Waiting for approval. <button type="button" class="btn-link" id="ts-view-sub">View or print it</button>
+            <div class="hint">Need to change something? Edit below and sign again; that replaces what you sent.</div></div>`;
+          $('#ts-view-sub').onclick = () => openTimesheet(existing);
         }
+        state.tsJustSubmitted = null;
       }
       buildRows(p, existing?.entries || []);
       EXTRA_HOURS.forEach(([k]) => { $(`#x-${k}`).value = existing && Number(existing[k]) ? Number(existing[k]) : ''; });
@@ -1181,7 +1347,8 @@
           ${existing ? 'Your submitted timesheet hasn’t changed. These edits only count once you sign and submit again.' : 'Sign and submit when you’re done.'}
           <button type="button" class="btn-link" id="ts-discard">${existing ? 'Discard these edits' : 'Start over'}</button>`;
         $('#ts-discard').onclick = async () => {
-          if (!confirm(existing ? 'Discard your unsubmitted edits and go back to the timesheet you submitted?' : 'Clear this timesheet and start over?')) return;
+          if (!(await askConfirm(existing ? { title: 'Discard your unsubmitted edits?', body: '<p>You’ll go back to the timesheet you submitted.</p>', ok: 'Discard edits', danger: true }
+            : { title: 'Clear this timesheet and start over?', ok: 'Start over', danger: true }))) return;
           await discardDraft(p);
           loadPeriod();
         };
@@ -1200,35 +1367,35 @@
           const i = $('.t-in', tr).value, o = $('.t-out', tr).value;
           const expl = $('.t-expl', tr).value.trim();
           const type = $('.t-type', tr)?.value || '';
-          if ((i && !o) || (!i && o)) throw new Error(`Enter both time in and time out for ${tr.dataset.label}.`);
-          if ((i && !isHalfHourTime(i)) || (o && !isHalfHourTime(o))) throw new Error(`Times must be in 15-minute steps (:00, :15, :30 or :45) — check ${tr.dataset.label}.`);
+          if ((i && !o) || (!i && o)) throw new FieldError(`Enter both time in and time out for ${tr.dataset.label}.`, tr);
+          if ((i && !isHalfHourTime(i)) || (o && !isHalfHourTime(o))) throw new FieldError(`Times must be in 15-minute steps (:00, :15, :30 or :45). Check ${tr.dataset.label}.`, tr);
           if (!i && !expl) continue;
           const leave = type.startsWith('leave:') ? type.slice(6) : '';
-          if (!i && type) throw new Error(`Add times for the ${leave ? leaveName(leave) : segDuties.find((d) => d.id === type)?.name || 'special'} block on ${tr.dataset.label}.`);
+          if (!i && type) throw new FieldError(`Add times for the ${leave ? leaveName(leave) : segDuties.find((d) => d.id === type)?.name || 'special'} block on ${tr.dataset.label}.`, tr);
           const entry = { date: tr.dataset.date, in: i, out: o, hours: round2(calcHours(i, o)), explanation: expl };
           if (leave) entry.leave = leave;
           else if (type) entry.duty_id = type;
           entries.push(entry);
-          if (i) (blocksByDay[tr.dataset.date] ||= []).push({ label: tr.dataset.label, m: segMinutes(i, o) });
+          if (i) (blocksByDay[tr.dataset.date] ||= []).push({ label: tr.dataset.label, m: segMinutes(i, o), tr });
         }
         for (const blocks of Object.values(blocksByDay)) {
           blocks.sort((p, q) => p.m[0] - q.m[0]);
           for (let k = 1; k < blocks.length; k++) {
-            if (blocks[k].m[0] < blocks[k - 1].m[1]) throw new Error(`Two time blocks overlap on ${blocks[k].label}. Check the times.`);
+            if (blocks[k].m[0] < blocks[k - 1].m[1]) throw new FieldError(`Two time blocks overlap on ${blocks[k].label}. Check the times.`, blocks[k].tr);
           }
         }
         const extras = readExtras();
         const duty_hours = readDuties();
         const badExtra = EXTRA_HOURS.find(([k]) => !isHalfStep(extras[k]));
-        if (badExtra) throw new Error(`${badExtra[1]} must be in quarter-hour steps (for example 4, 4.25 or 4.5).`);
+        if (badExtra) throw new FieldError(`${badExtra[1]} must be in quarter-hour steps (for example 4, 4.25 or 4.5).`, $(`#x-${badExtra[0]}`));
         const badDuty = duty_hours.find((d) => !isHalfStep(d.hours));
-        if (badDuty) throw new Error(`${state.duties.find((x) => x.id === badDuty.duty_id)?.label || 'Special duty hours'} must be in quarter-hour steps (for example 4, 4.25 or 4.5).`);
+        if (badDuty) throw new FieldError(`${state.duties.find((x) => x.id === badDuty.duty_id)?.label || 'Special duty hours'} must be in quarter-hour steps (for example 4, 4.25 or 4.5).`, $(`#d-${badDuty.duty_id}`));
         const anyHours = entries.some((x) => x.hours > 0) || Object.values(extras).some((v) => v > 0)
           || duty_hours.some((d) => d.hours > 0);
-        if (!anyHours) throw new Error('Enter at least one day worked or some vacation, holiday or sick hours.');
+        if (!anyHours) throw new FieldError('Enter at least one day worked or some vacation, holiday or sick hours.', $('#ts-rows tr'));
         if (other) {
           const prepared_note = $('#ts-prep-note').value.trim();
-          if (!prepared_note) throw new Error(`Say what you filled in or changed, so ${first} knows what to check.`);
+          if (!prepared_note) throw new FieldError(`Say what you filled in or changed, so ${first} knows what to check.`, $('#ts-prep-note'));
           const row = { period_start: periodInput.value, entries, ...extras, duty_hours, traffic_ot_hours: 0, k9_hours: 0, prepared_note };
           const res = existing
             ? await sb.from('timesheets').update(row).eq('id', existing.id)
@@ -1238,10 +1405,15 @@
           openProfile(other.id);
           return;
         }
-        if (pad.isEmpty()) throw new Error('Please sign in the signature box.');
+        if (pad.isEmpty()) throw new FieldError('Sign in the signature box.', $('#sig-box'));
         const name = $('#ts-name').value.trim();
-        if (!name) throw new Error('Please type your full name.');
-        if (!$('#ts-agree').checked) throw new Error('Please check the box agreeing the time is accurate.');
+        if (!name) throw new FieldError('Type your full name under your signature.', $('#ts-name'));
+        if (!$('#ts-agree').checked) throw new FieldError('Check the box agreeing the time is accurate.', $('#ts-agree-label'));
+
+        // Last look before signing: what this signature certifies (F6)
+        const ok = await reviewBeforeSigning({ period: periodInput.value, worked: entries.filter((x) => !x.leave && !x.duty_id).reduce((a, x) => a + x.hours, 0),
+          extras, duty_hours, paid: num($('#ts-paid').textContent), days: new Set(entries.filter((x) => x.in).map((x) => x.date)).size, replacing: !!existing });
+        if (!ok) return;
 
         const row = {
           period_start: periodInput.value,
@@ -1259,8 +1431,11 @@
           : await sb.from('timesheets').insert({ ...row, user_id: me() });
         if (res.error) throw res.error;
         await discardDraft(row.period_start);
+        state.tsJustSubmitted = row.period_start;
+        state.tsPeriod = row.period_start;
         toast('Timesheet signed and submitted.');
-        showView('timesheets');
+        await showView('timesheets');
+        window.scrollTo({ top: 0 });
       });
     };
   };
@@ -1548,11 +1723,11 @@
     $$('.to-mode button', el).forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
     form.hours.oninput = updateHint;
     form.start.onchange = () => { if (!form.end.value || form.end.value < form.start.value) form.end.value = form.start.value; };
-    form.onsubmit = (e) => {
+    form.onsubmit = async (e) => {
       e.preventDefault();
       const hours = Number(form.hours.value);
       if (mode === 'use' && hours > available
-          && !confirm(`You only have ${hrs(available)} comp hours available. Send the request for ${hrs(hours)} hours anyway?`)) return;
+          && !(await askConfirm({ title: 'Not enough comp time', body: `<p>You only have ${hrs(available)} comp hours available. Send the request for ${hrs(hours)} hours anyway?</p>`, ok: 'Send anyway' }))) return;
       withBusy($('#to-submit'), async () => {
         if (!(hours > 0) || !isHalfStep(hours)) throw new Error('Hours must be in quarter-hour steps (for example 4, 4.25 or 12).');
         let row;
@@ -1600,8 +1775,8 @@
 
   function bindTimeOffButtons(el, list) {
     $$('[data-cancel]', el).forEach((b) => {
-      b.onclick = () => {
-        if (!confirm('Cancel this time-off request?')) return;
+      b.onclick = async () => {
+        if (!(await askConfirm({ title: 'Cancel this time-off request?', ok: 'Cancel request', cancel: 'Keep it', danger: true }))) return;
         withBusy(b, async () => {
           const { error } = await sb.from('time_off_requests').update({ status: 'cancelled' }).eq('id', b.dataset.cancel);
           if (error) throw error;
@@ -1672,10 +1847,10 @@
     $('#print-btn').onclick = () => window.print();
     if (r.status === 'pending' && canDecide(r)) bindReview('time_off_requests', r.id, 'denied');
     if (canChange) {
-      $('#rv-change').onclick = (e) => {
+      $('#rv-change').onclick = async (e) => {
         const note = $('#rv-change-note').value.trim();
         if (flipTo === 'denied' && !note) { toast('Add a note saying why, so they know why it changed.', true); return; }
-        if (!confirm(`Change this from ${r.status} to ${flipTo}? ${personName(r.user_id, 'The employee')} will get an email.`)) return;
+        if (!(await askConfirm({ title: `Change this from ${r.status} to ${flipTo}?`, body: `<p>${esc(personName(r.user_id, 'The employee'))} will get an email.</p>`, ok: `Change to ${flipTo}` }))) return;
         withBusy(e.target, async () => {
           const { error } = await sb.from('time_off_requests').update({ status: flipTo, manager_note: note || null }).eq('id', r.id);
           if (error) throw error;
@@ -1730,8 +1905,8 @@
   function bindUniformButtons(el, list) {
     $$('[data-uo]', el).forEach((b) => { b.onclick = () => openUniform(list.find((o) => o.id === b.dataset.uo)); });
     $$('[data-uo-cancel]', el).forEach((b) => {
-      b.onclick = () => {
-        if (!confirm('Cancel this uniform request?')) return;
+      b.onclick = async () => {
+        if (!(await askConfirm({ title: 'Cancel this uniform request?', ok: 'Cancel request', cancel: 'Keep it', danger: true }))) return;
         withBusy(b, async () => {
           const { error } = await sb.from('uniform_orders').update({ status: 'cancelled' }).eq('id', b.dataset.uoCancel);
           if (error) throw error;
@@ -2680,8 +2855,8 @@
         showView('calendar');
       });
     };
-    $('#pe-del')?.addEventListener('click', (ev) => {
-      if (!confirm('Delete this event?')) return;
+    $('#pe-del')?.addEventListener('click', async (ev) => {
+      if (!(await askConfirm({ title: 'Delete this event?', ok: 'Delete', danger: true }))) return;
       withBusy(ev.currentTarget, async () => {
         const r = await sb.from('events').delete().eq('id', e.id);
         if (r.error) throw r.error;
@@ -2797,9 +2972,9 @@
         showView('calendar');
       });
     };
-    if (e.id) $('#ev-del').onclick = (btn) => {
-      if (!confirm(`Delete “${e.title}” from the calendar?`)) return;
-      const tellAll = e.for_everyone && e.kind !== 'holiday' && confirm('Email everyone that it was removed?\n\nOK = email everyone · Cancel = delete without emailing');
+    if (e.id) $('#ev-del').onclick = async (btn) => {
+      if (!(await askConfirm({ title: `Delete “${e.title}” from the calendar?`, ok: 'Delete', danger: true }))) return;
+      const tellAll = e.for_everyone && e.kind !== 'holiday' && await askConfirm({ title: 'Email everyone that it was removed?', ok: 'Delete and email everyone', cancel: 'Delete without emailing' });
       withBusy(btn.target, async () => {
         if (tellAll) await notify('event_deleted', e.id, { everyone: true });
         else if (tagged.length && !e.for_everyone && e.kind !== 'holiday') await notify('event_deleted', e.id);
@@ -2844,8 +3019,8 @@
         closeModal(); toast(x.id ? 'Saved.' : 'Posted.'); showView('calendar');
       });
     };
-    if (x.id) $('#ann-del').onclick = (btn) => {
-      if (!confirm('Delete this announcement?')) return;
+    if (x.id) $('#ann-del').onclick = async (btn) => {
+      if (!(await askConfirm({ title: 'Delete this announcement?', ok: 'Delete', danger: true }))) return;
       withBusy(btn.target, async () => {
         const r = await sb.from('announcements').delete().eq('id', x.id);
         if (r.error) throw r.error;
@@ -3098,8 +3273,8 @@
         closeModal(); toast('Saved.'); showView('info');
       });
     };
-    if (r.id) $('#info-del').onclick = (e) => {
-      if (!confirm(`Delete this ${spec.one}?`)) return;
+    if (r.id) $('#info-del').onclick = async (e) => {
+      if (!(await askConfirm({ title: `Delete this ${spec.one}?`, ok: 'Delete', danger: true }))) return;
       withBusy(e.target, async () => {
         const res = await sb.from('info_rows').delete().eq('id', r.id);
         if (res.error) throw res.error;
@@ -3187,8 +3362,9 @@
       };
     });
     $$('[data-withdraw]', el).forEach((b) => {
-      b.onclick = () => {
-        if (!confirm(b.dataset.approved ? 'You’re approved for this job. Withdraw anyway? Let your supervisor know.' : 'Withdraw your request?')) return;
+      b.onclick = async () => {
+        if (!(await askConfirm(b.dataset.approved ? { title: 'Withdraw from this job?', body: '<p>You’re approved for it. Let your supervisor know you’re withdrawing.</p>', ok: 'Withdraw', danger: true }
+          : { title: 'Withdraw your request?', ok: 'Withdraw', danger: true }))) return;
         withBusy(b, async () => {
           const r = await sb.from('offduty_requests').update({ status: 'withdrawn' }).eq('id', b.dataset.withdraw);
           if (r.error) throw r.error;
@@ -3260,8 +3436,8 @@
         closeModal(); toast(j.id ? 'Saved.' : 'Job posted.'); showView('offduty');
       });
     };
-    if (j.id) $('#job-del').onclick = (btn) => {
-      if (!confirm('Delete this job and all its requests? (To keep a record, set Status to Cancelled instead.)')) return;
+    if (j.id) $('#job-del').onclick = async (btn) => {
+      if (!(await askConfirm({ title: 'Delete this job and all its requests?', body: '<p>To keep a record, set Status to Cancelled instead.</p>', ok: 'Delete', danger: true }))) return;
       withBusy(btn.target, async () => {
         const r = await sb.from('offduty_jobs').delete().eq('id', j.id);
         if (r.error) throw r.error;
@@ -3449,10 +3625,10 @@
         victim_defendant: f.victim_defendant.value.trim() || null, charge: f.charge.value.trim() || null },
         'Saved.', f.querySelector('button[type=submit]'));
     };
-    if (!c.void) $('#case-void').onclick = (e) => {
+    if (!c.void) $('#case-void').onclick = async (e) => {
       const reason = $('#void-reason').value.trim();
       if (!reason) return toast('Give a reason for voiding.', true);
-      if (!confirm(`Void case number ${c.case_number}? It stays in the log marked VOID and won’t be reused.`)) return;
+      if (!(await askConfirm({ title: `Void case number ${c.case_number}?`, body: '<p>It stays in the log marked VOID and won’t be reused.</p>', ok: 'Void it', danger: true }))) return;
       save({ void: true, void_reason: reason }, 'Case number voided.', e.target);
     };
     if (c.void && isManager()) $('#case-restore').onclick = (e) => save({ void: false }, 'Restored.', e.target);
@@ -3462,7 +3638,7 @@
   async function printCaseLog(btn, total) {
     const cs = state.cases;
     if (!total) return toast('Nothing to print.', true);
-    if (total > 600 && !confirm(`That’s ${total} numbers (${Math.ceil(total / CASES_PER_PAGE)} pages). Print them all?`)) return;
+    if (total > 600 && !(await askConfirm({ title: `Print all ${total} numbers?`, body: `<p>That’s ${Math.ceil(total / CASES_PER_PAGE)} pages.</p>`, ok: 'Print them all' }))) return;
     withBusy(btn, async () => {
       const rows = [];
       for (let from = 0; from < total; from += 1000) {
@@ -3715,9 +3891,9 @@
       };
     });
     $$('.st-del', el).forEach((b) => {
-      b.onclick = () => {
+      b.onclick = async () => {
         const tr = b.closest('tr');
-        if (!confirm(`Delete the stats you logged for ${fmtShort(tr.dataset.date)}?`)) return;
+        if (!(await askConfirm({ title: `Delete the stats you logged for ${fmtShort(tr.dataset.date)}?`, ok: 'Delete', danger: true }))) return;
         withBusy(b, async () => {
           const { error } = await sb.from('patrol_stats').delete().eq('id', tr.dataset.id);
           if (error) throw error;
@@ -4241,12 +4417,12 @@
     $('#person-deactivate')?.addEventListener('click', (e) => setActive(e.target, p, false));
   }
 
-  function setActive(b, p, activeFlag) {
+  async function setActive(b, p, activeFlag) {
     const name = p.full_name || p.email;
     const msg = activeFlag
       ? `Reactivate ${name}? They’ll be able to sign in and submit timesheets again.`
       : `Deactivate ${name}?\n\nThey’ll be locked out right away. Their timesheets and time off are kept. Any timesheet or time off they already submitted stays in Approvals so you can still approve their final pay.`;
-    if (!confirm(msg)) return;
+    if (!(await askConfirm({ title: activeFlag ? `Reactivate ${name}?` : `Deactivate ${name}?`, body: `<p>${esc(msg.replace(/^[^?]*\?\s*/, ''))}</p>`, ok: activeFlag ? 'Reactivate' : 'Deactivate', danger: !activeFlag }))) return;
     withBusy(b, async () => {
       const { error } = await sb.from('profiles').update({ active: activeFlag }).eq('id', p.id);
       if (error) throw error;

@@ -261,7 +261,7 @@
     background: var(--card); color: var(--text); border: 1px solid var(--line); border-left: 3px solid var(--ok); box-shadow: var(--shadow-lg); font-size: .9rem; font-weight: 500;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%235fcf92' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8 12.5l3 3 5-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat; background-position: .85rem center; }
-  .toast.error, :root[data-theme="dark"] .toast.error { background-color: var(--card); color: var(--text); border-left-color: var(--danger);
+  .toast.error, :root[data-theme="dark"] .toast.error { background-color: var(--card); background-repeat: no-repeat; background-position: .85rem center; color: var(--text); border-left-color: var(--danger);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23f07a7a' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.5'/%3E%3C/svg%3E"); }
   @media (max-width: 640px) { .toast { right: .75rem; left: .75rem; bottom: .75rem; max-width: none; } }
 
@@ -473,5 +473,106 @@
     /* timesheet days: room for the date next to its + button */
     table.entry tr { grid-template-columns: 5.7rem 1fr 1fr 2rem 1.7rem; }
     table.entry td.day { gap: .4rem; }
+  }
+}
+
+/* =====================================================================================
+   Timesheet entry: column captions on phones, bigger targets, fill-a-shift, running total,
+   inline errors, sign-here line, receipt. (Screen only; the printed sheet is untouched.)
+   ===================================================================================== */
+@media screen {
+  .ts-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .75rem; }
+  .ts-tools .btn .ic { width: 16px; height: 16px; color: var(--primary); }
+  .ts-cols { display: none; }
+
+  /* the running total and the one submit button stay in reach while scrolling the days */
+  .ts-bar { position: sticky; bottom: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    margin: 1.1rem -1.35rem -1.25rem; padding: .8rem 1.35rem; background: color-mix(in srgb, var(--card) 92%, transparent);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); }
+  .ts-bar-sum { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .45rem; min-width: 0; }
+  .ts-bar-n { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .ts-bar-l { color: var(--muted); font-size: .86rem; }
+  .ts-bar .hint { flex-basis: 100%; font-size: .76rem; }
+  .ts-bar .btn.primary { min-height: 44px; padding: .5rem 1.3rem; font-size: .95rem; }
+
+  /* where an automatic Vacation / Sick / Holiday number came from */
+  .leave-note { display: block; color: var(--primary); font-weight: 600; }
+
+  /* signature: a line to sign on; it goes away once you start */
+  .sig-box { position: relative; }
+  .sig-line { position: absolute; left: 1.1rem; right: 5.5rem; bottom: 1.5rem; display: flex; align-items: baseline; gap: .5rem; padding-bottom: .3rem;
+    border-bottom: 1.5px solid #9aa092; color: #7d8476; font-size: .85rem; font-weight: 600; pointer-events: none; }
+  .sig-line span { font-size: 1.15rem; color: #5d6457; }
+  .sig-box.signed .sig-line { border-bottom-color: #d5d8cf; color: transparent; }
+  .sig-box.signed .sig-line span { color: transparent; }
+  fieldset.sign label { margin-top: .9rem; }
+
+  /* errors sit next to what needs fixing */
+  .field-error { display: flex; align-items: flex-start; gap: .45rem; margin: .4rem 0 .2rem; color: var(--danger); font-size: .86rem; font-weight: 600; }
+  .field-error::before { content: '!'; flex: none; display: inline-grid; place-items: center; width: 1.15rem; height: 1.15rem; border-radius: 50%;
+    background: var(--danger); color: var(--card); font-size: .75rem; font-weight: 800; margin-top: .1rem; }
+  .has-error, input.has-error, select.has-error { border-color: var(--danger) !important; }
+  table.entry tr.has-error td { background: var(--danger-soft) !important; }
+  .sig-box.has-error canvas { outline: 2px solid var(--danger); outline-offset: 2px; }
+  label.check.has-error { color: var(--danger); }
+  tr.field-error-row td { padding: 0 .55rem .35rem !important; border: 0 !important; background: var(--danger-soft); }
+  tr.field-error-row .field-error { margin: 0; }
+
+  /* the receipt after signing */
+  .notice.ok, :root[data-theme="dark"] .notice.ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+  .notice.ok > .ic { color: var(--ok); width: 20px; height: 20px; }
+  .notice.receipt strong { display: block; }
+  .notice.receipt .hint { margin-top: .25rem; }
+
+  /* pop-up questions and the fill-a-shift picker */
+  .confirm-body p { margin: 0 0 .9rem; color: var(--muted); }
+  .confirm-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.2rem; }
+  .confirm-actions .btn { min-height: 44px; }
+  table.review-sum th { text-transform: none; letter-spacing: 0; font-size: .9rem; color: var(--text); background: transparent; font-weight: 500; white-space: normal; }
+  table.review-sum td { font-size: .95rem; font-weight: 600; }
+  table.review-sum tr.total th, table.review-sum tr.total td { background: var(--surface-2); font-weight: 700; font-size: 1.02rem; }
+  fieldset.fill-shift { display: grid; gap: .5rem; }
+  fieldset.fill-shift label { margin: 0; display: flex; align-items: center; gap: .55rem; min-height: 40px; }
+  .fill-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem; margin-bottom: .45rem; }
+  .fill-day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .05rem; min-height: 56px; margin: 0;
+    border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-2); cursor: pointer; font-weight: 600; text-align: center; user-select: none; }
+  .fill-day input { position: absolute; opacity: 0; pointer-events: none; }
+  .fill-day .fd-wd { font-size: .68rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .fill-day .fd-d { font-size: .95rem; font-variant-numeric: tabular-nums; }
+  .fill-day .fd-x { font-size: .66rem; color: var(--muted); font-weight: 500; }
+  .fill-day:has(input:checked) { background: var(--primary-strong); border-color: var(--primary-strong); color: var(--on-primary); }
+  .fill-day:has(input:checked) .fd-wd { color: color-mix(in srgb, var(--on-primary) 80%, transparent); }
+  .fill-day:has(input:focus-visible) { box-shadow: var(--focus); }
+  .fill-day.is-filled { opacity: .55; cursor: default; border-style: dashed; }
+
+  @media (max-width: 760px) {
+    /* one grid for the captions and every day row, so In and Out line up under their labels */
+    table.entry tr, .ts-cols { grid-template-columns: 6rem minmax(0, 1fr) minmax(0, 1fr) 1.9rem 2.4rem; column-gap: .3rem; }
+    table.entry td.day .d-date { white-space: nowrap; overflow: visible; }
+    .ts-cols { display: grid; position: sticky; top: var(--hdr-h); z-index: 20; margin: 0 -.9rem; padding: .45rem .9rem .4rem;
+      background: color-mix(in srgb, var(--card) 94%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      border-bottom: 1px solid var(--line); color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+    .ts-cols span:nth-child(4) { text-align: right; }
+    table.entry tr.seg-first:first-child { border-top: 0; }
+
+    /* + and ✎ are real tap targets, with space between them and the time boxes */
+    table.entry td.day { padding-right: .15rem; }
+    table.entry td.day .add-seg, table.entry td.day .del-seg, :root[data-theme="dark"] table.entry td.day .add-seg, :root[data-theme="dark"] table.entry td.day .del-seg {
+      position: relative; width: 34px; height: 34px; border-radius: 9px; font-size: 1.15rem; }
+    table.entry td.day .add-seg::after, table.entry td.day .del-seg::after, table.entry .note-btn::after { content: ''; position: absolute; inset: -5px -3px; }
+    table.entry .note-btn, :root[data-theme="dark"] table.entry .note-btn { position: relative; width: 36px; height: 36px; border-radius: 9px; background: var(--surface-2); border-color: var(--line-strong); }
+    table.entry td.note-cell { display: flex; justify-content: flex-end; }
+    table.entry tr.note-open td.note-cell { visibility: hidden; }
+
+    /* special-duty and time-off rows: the row is tinted, not each box in it */
+    table.entry tr.is-duty, :root[data-theme="dark"] table.entry tr.is-duty { background: var(--gold-soft); border-radius: 8px; padding-left: .4rem; padding-right: .4rem; }
+    table.entry tr.is-leave, :root[data-theme="dark"] table.entry tr.is-leave { background: var(--info-soft); border-radius: 8px; padding-left: .4rem; padding-right: .4rem; }
+    table.entry tr.is-duty td, table.entry tr.is-leave td, :root[data-theme="dark"] table.entry tr.is-duty td, :root[data-theme="dark"] table.entry tr.is-leave td { background: transparent; }
+
+    .ts-bar { margin: 1rem -.9rem -1rem; padding: .7rem .9rem calc(.7rem + env(safe-area-inset-bottom)); border-radius: 0 0 9px 9px; }
+    .ts-bar .btn.primary { flex: none; }
+    .sig-line { right: 4.8rem; left: .8rem; }
+    .fill-week { gap: .25rem; }
+    .fill-day { min-height: 52px; }
   }
 }

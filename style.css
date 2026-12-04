@@ -606,7 +606,7 @@ table.audit-diff td:first-child { font-weight: 600; width: 22%; }
 }
 
 /* ---- phone fixes for forms (iPhone date/time boxes have a built-in minimum width) ---- */
-@media screen { html, body { max-width: 100%; overflow-x: hidden; } }
+@media screen { html, body { max-width: 100%; overflow-x: clip; } }   /* clip, not hidden: hidden breaks the sticky header and sidebar */
 .row > label { min-width: 0; }
 input, select, textarea { max-width: 100%; min-width: 0; }
 input[type="date"], input[type="time"] {
