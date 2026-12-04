@@ -22,7 +22,7 @@
   --primary: #4b5f2a; --primary-strong: #4b5f2a; --primary-hover: #3d4e22; --primary-soft: #e8eddc; --on-primary: #ffffff;
   --primary-dark: #3d4e22;
   --gold: #b9832a; --gold-soft: #f8edd7;
-  --danger: #c23a3a; --danger-soft: #fbe6e6; --ok: #22834f; --ok-soft: #dff2e7; --warn: #a8660b; --warn-soft: #fcf0dc; --info: #2f63b0; --info-soft: #e3ecfa;
+  --danger: #c23a3a; --danger-soft: #fbe6e6; --ok: #22834f; --ok-soft: #dff2e7; --warn: #925908; --warn-soft: #fcf0dc; --info: #2f63b0; --info-soft: #e3ecfa;
   --shadow-sm: 0 1px 2px rgba(20, 24, 16, .06);
   --shadow: 0 1px 2px rgba(20, 24, 16, .05), 0 4px 14px rgba(20, 24, 16, .06);
   --shadow-lg: 0 18px 50px rgba(10, 12, 8, .22);
@@ -743,3 +743,142 @@
   .period-line > span { display: block; }
   .period-line .ic { margin: -2px .4rem 0 0; }
 }
+
+/* ---------- critique round 2: review then sign, sent timesheets fold away ---------- */
+@media screen {
+  #ts-form.ts-done > :not(.row):not(#ts-status) { display: none !important; }
+  .receipt-edit { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin-top: .65rem; }
+  .receipt-edit .hint { margin: 0; }
+  .ts-tools { align-items: center; column-gap: 1rem; }
+  .ts-help { margin: 0; flex: 1 1 22rem; }
+
+  .rv-period { color: var(--muted); margin: -.35rem 0 .9rem; }
+  .rv-days { display: grid; gap: .35rem; margin-bottom: .9rem; }
+  .rv-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem; list-style: none; margin: 0; padding: 0; }
+  .rv-day { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: .4rem .15rem .45rem;
+    border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); text-align: center; line-height: 1.25; }
+  .rv-wd { font-size: .75rem; color: var(--muted); }
+  .rv-d { font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rv-h { margin-top: .15rem; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .rv-k { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; color: var(--muted); }
+  .rv-day.is-blank { border-style: dashed; background: transparent; }
+  .rv-day.is-blank .rv-h { font-size: .8rem; font-weight: 500; color: var(--muted); }
+  .notice.rv-blank, :root[data-theme="dark"] .notice.rv-blank { display: block; margin: 0 0 .9rem; }
+  .rv-blank strong { display: block; }
+  table.review-sum, :root[data-theme="dark"] table.review-sum { width: 100%; }
+  table.review-sum th, table.review-sum td, :root[data-theme="dark"] table.review-sum th, :root[data-theme="dark"] table.review-sum td {
+    background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: .5rem .1rem; text-transform: none; letter-spacing: 0; font-size: .95rem; color: var(--text); font-weight: 500; }
+  table.review-sum tr.total th, table.review-sum tr.total td, :root[data-theme="dark"] table.review-sum tr.total th, :root[data-theme="dark"] table.review-sum tr.total td { font-weight: 700; font-size: 1.05rem; border-bottom: 0; }
+  #sign-form fieldset.sign { margin-top: 1rem; }
+  .sig-typed { display: inline-block; margin-top: .2rem; font-size: .86rem; }
+  @media (max-width: 480px) {
+    .rv-week { gap: .2rem; }
+    .rv-day { padding: .35rem 0 .4rem; }
+    .rv-k { display: none; }
+  }
+}
+@media screen {
+  .menu-toggle { position: relative; }
+  .menu-toggle .menu-count { position: absolute; top: -5px; right: -6px; min-width: 1.25rem; height: 1.25rem; padding: 0 .3rem; border-radius: 99px;
+    background: var(--gold); color: #1a1d14; font-size: .75rem; font-weight: 700; line-height: 1.25rem; text-align: center; box-shadow: 0 0 0 2px var(--card); }
+  .menu-toggle .menu-count[hidden] { display: none; }
+  .sb-nav .tab-count { font-size: .75rem; }
+  .period-line.waiting-line { margin-bottom: .6rem; }
+  .period-line.waiting-line .ic { color: var(--gold); }
+}
+@media screen {
+  /* timesheet review on a computer: the numbers and flags on top, the paper form under them, the decision always in view */
+  @media (min-width: 761px) {
+    .ts-summary { display: block; }
+    .ts-summary dl { display: flex; flex-wrap: wrap; }
+    .ts-summary .sum-row { flex: 1 1 8rem; flex-direction: column; justify-content: flex-start; gap: .15rem; border-bottom: 0; border-right: 1px solid var(--line); }
+    .ts-summary .sum-row:last-child { border-right: 0; }
+    .ts-summary dt { font-size: .8rem; color: var(--muted); }
+    .ts-summary dd { font-size: 1.15rem; }
+    .ts-summary .sheet-show { display: none; }
+    #modal-body .review { position: sticky; bottom: -1.5rem; z-index: 5; margin: 1rem -1.6rem -1.5rem; padding: .9rem 1.6rem 1.1rem;
+      background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -10px 24px rgba(0, 0, 0, .12); border-radius: 0 0 14px 14px; }
+    #modal-body .review label { margin-bottom: .55rem; }
+    #modal-body .review textarea { min-height: 56px; }
+    #modal-body .review + .actions { margin-top: 1rem; }
+    .modal-box:has(#modal-body .review) { overflow: clip; }   /* a scroll box would keep the decision bar from sticking */
+  }
+  /* awaiting lists */
+  table.list.bulk td.pick:empty::after { content: ''; }
+  .chip-btn { cursor: pointer; font: inherit; border: 1px solid var(--line); }
+  .chip-btn:hover { border-color: var(--line-strong); }
+  .btn-link.danger-link { color: var(--danger); font-weight: 600; font-size: .9rem; padding: .35rem .2rem; margin-left: .4rem; }
+  .confirm-list { margin: 0 0 .5rem; padding-left: 1.1rem; }
+  .confirm-list li { margin: .2rem 0; }
+  table.list tr.is-earned td, :root[data-theme="dark"] table.list tr.is-earned td { background: transparent; }
+  @media (max-width: 760px) {
+    table.list td.none { display: none; }
+    #modal-body .review .actions:has(#rv-approve-next) { grid-template-columns: 1fr 1fr; }
+    #modal-body .review .actions #rv-approve-next { grid-column: 1 / -1; order: 3; }
+    table.list td[data-label=""] .btn-link.danger-link { width: auto; margin: .4rem auto 0; display: block; }
+  }
+}
+@media screen {
+  /* calendar: five colours, and "you're on it" is a ring (a shape), not a sixth colour */
+  .mine-dot, :root[data-theme="dark"] .mine-dot { background: transparent; border: 2px solid var(--text); width: 9px; height: 9px; box-sizing: border-box; }
+  @media (max-width: 760px) {
+    :root[data-theme] .cal-day .ev.ev-is-mine { box-shadow: 0 0 0 1.5px var(--card), 0 0 0 3px var(--text); }
+    .cal-day .ev, .cal-day .ev-more { pointer-events: none; }   /* the whole day is the tap target on a phone */
+  }
+}
+@media screen {
+  :root[data-theme="dark"] .avatar, :root[data-theme="dark"] .user-btn .avatar { color: #f4f1e6; }   /* light initials on the green: 4.8:1 and up */
+  /* special-duty lines: tinted once they have hours, not while they're empty */
+  @media (max-width: 760px) {
+    table.extras tr.duty-row, :root[data-theme="dark"] table.extras tr.duty-row,
+    table.extras tr.duty-row.unpaid, :root[data-theme="dark"] table.extras tr.duty-row.unpaid { background: transparent; }
+    table.extras tr.duty-row.has-hours, :root[data-theme="dark"] table.extras tr.duty-row.has-hours { background: var(--gold-soft); }
+    table.extras tr.duty-row.unpaid.has-hours, :root[data-theme="dark"] table.extras tr.duty-row.unpaid.has-hours { background: var(--info-soft); }
+  }
+}
+@media screen {
+  table.extras tr.duty-row:not(.has-hours) th, table.extras tr.duty-row:not(.has-hours) td,
+  :root[data-theme="dark"] table.extras tr.duty-row:not(.has-hours) th, :root[data-theme="dark"] table.extras tr.duty-row:not(.has-hours) td { background: transparent; }
+}
+@media screen {
+  .help h3 { font-size: 1rem; margin: 1.1rem 0 .35rem; }
+  .help h3:first-child { margin-top: 0; }
+  .help p, .help li { line-height: 1.55; max-width: 65ch; }
+  .help ul { margin: 0; padding-left: 1.15rem; }
+  .help li { margin: .3rem 0; }
+}
+@media screen {
+  /* 12px floor for small labels */
+  th, .badge, .chip, .tag, .cal-dow, :root[data-theme="dark"] .cal-dow, .ev, .user-meta .role, .sb-portal, .nav-label,
+  table.entry .d-wd, .fill-day .fd-wd, .fill-day .fd-x, .ts-cols span { font-size: max(.75rem, 12px); }
+  /* type scale: body 14.5 → card heading 19 → page heading 28 (24 on phones) */
+  h2 { font-size: 1.2rem; letter-spacing: -.01em; }
+  .modal-box h2:first-child { font-size: 1.3rem; }
+  .page-head h1 { font-size: 1.75rem; letter-spacing: -.025em; }
+  @media (max-width: 760px) { .page-head h1 { font-size: 1.5rem; } }
+}
+@media screen {
+  .chip-btn { font-size: .85rem; padding: .22rem .6rem; }
+  /* stat tiles: the category colour is a leading mark on the label, not a bar across the top */
+  .stat-tile, :root[data-theme="dark"] .stat-tile { --stat: var(--primary); border-top: 1px solid var(--line); }
+  .stat-tile.stat-felony_warrants, .stat-tile.stat-felony_arrests { --stat: #8f2d2d; }
+  :root[data-theme="dark"] .stat-tile.stat-felony_warrants, :root[data-theme="dark"] .stat-tile.stat-felony_arrests { --stat: #d46a6a; }
+  .stat-tile.stat-misd_warrants, .stat-tile.stat-misd_arrests { --stat: var(--gold); }
+  .stat-tile.stat-civil_papers { --stat: #3e5f8a; }
+  :root[data-theme="dark"] .stat-tile.stat-civil_papers { --stat: #7fa3d4; }
+  .stat-tile .stat-label::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: .4rem; border-radius: 2px; background: var(--stat); vertical-align: 1px; }
+  /* idle warning: a full border, no top bar */
+  .idle-box, :root[data-theme="dark"] .idle-box { border-top: 1px solid var(--line); border: 1px solid color-mix(in srgb, var(--gold) 55%, var(--line)); background: var(--card); color: var(--text); }
+  /* Show password: centred on the field */
+  .pw-wrap .pw-toggle { top: 50%; transform: translateY(-50%); }
+}
+@media screen {
+  table.list tr.kb-on td { background: var(--primary-soft); }
+  .keys { margin: 0; display: grid; gap: .5rem; }
+  .keys > div { display: grid; grid-template-columns: 6rem 1fr; gap: .75rem; align-items: baseline; }
+  .keys dd { margin: 0; }
+  kbd { display: inline-block; min-width: 1.6rem; padding: .1rem .4rem; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px;
+    background: var(--surface-2, var(--card)); font: 600 .8rem/1.4 var(--font); text-align: center; }
+}
+@media screen and (max-width: 760px) { .desk-only { display: none; } }
+@media screen and (max-width: 760px) { table.list td.pick input, table.list th.pick input { width: 22px; height: 22px; } table.list.bulk td.pick { left: .7rem; top: .85rem; } }

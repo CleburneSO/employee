@@ -181,6 +181,13 @@
     const f = el.matches('input, select, textarea') ? el : $('input, select, textarea', el);
     f?.focus({ preventScroll: true });
   }
+  // Typing into a field that has an error clears it (every form)
+  document.addEventListener('input', (e) => {
+    const host = e.target.closest?.('.has-error'); if (!host) return;
+    host.classList.remove('has-error');
+    const n = host.nextElementSibling;
+    if (n?.classList.contains('field-error') || n?.classList.contains('field-error-row')) n.remove();
+  });
   // Raw database / network messages people shouldn't have to read
   const friendlyError = (err) => {
     const m = String(err?.message || err || '');
@@ -192,8 +199,8 @@
     if (btn) btn.disabled = true;
     try { await fn(); }
     catch (err) {
-      if (err instanceof FieldError && err.el?.isConnected) showFieldError(err.el, err.message);
-      toast(friendlyError(err), true);
+      if (err instanceof FieldError && err.el?.isConnected) showFieldError(err.el, err.message);   // shown (and announced) next to the field
+      else toast(friendlyError(err), true);
       if (!(err instanceof FieldError)) console.error(err);
     }
     finally { if (btn && btn.isConnected) btn.disabled = false; }
@@ -248,6 +255,35 @@
       else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
     }
   });
+  // Keyboard shortcuts for people working at a desk (never while typing in a field, never inside a pop-up):
+  //   j / k  next / previous item on a list (its Review or View button), Enter opens it
+  //   /      jump to the search box on the page
+  //   ?      list these
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, select, textarea, [contenteditable]')) return;
+    if (!$('#modal').classList.contains('hidden')) return;
+    if (e.key === 'j' || e.key === 'k') {
+      const items = $$('#view table.list td.right .btn, #view .todo-item .btn').filter((b) => b.offsetParent);
+      if (!items.length) return;
+      e.preventDefault();
+      const i = items.indexOf(document.activeElement);
+      const next = items[i < 0 ? 0 : Math.max(0, Math.min(items.length - 1, i + (e.key === 'j' ? 1 : -1)))];
+      next.focus(); next.scrollIntoView({ block: 'nearest' });
+      next.closest('tr, li')?.classList.add('kb-on');
+      $$('#view .kb-on').forEach((x) => { if (!x.contains(next)) x.classList.remove('kb-on'); });
+    } else if (e.key === '/') {
+      const q = $$('#view input[type="search"]').find((x) => x.offsetParent);
+      if (q) { e.preventDefault(); q.focus(); q.select(); }
+    } else if (e.key === '?') {
+      e.preventDefault();
+      openModal(`<h2>Keyboard shortcuts</h2><dl class="keys">
+        <div><dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next or previous item on a list</dd></div>
+        <div><dt><kbd>Enter</kbd></dt><dd>Open it</dd></div>
+        <div><dt><kbd>/</kbd></dt><dd>Search (People, Info)</dd></div>
+        <div><dt><kbd>Tab</kbd></dt><dd>In a timesheet, Approve and Send back are the next buttons after the note</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Close a pop-up</dd></div></dl>`);
+    }
+  });
   // The portal's one confirmation dialog (instead of the browser's confirm()). Resolves true / false.
   // Asked from inside an open pop-up, it sits on top of it and hands the pop-up back untouched.
   function askConfirm({ title, body = '', ok = 'OK', cancel = 'Cancel', danger = false }) {
@@ -285,6 +321,8 @@
     a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const n = Math.max(0, rows.length - 1);
+    toast(`Downloaded ${filename} (${n} row${n === 1 ? '' : 's'}).`);
   }
 
   /* ---------------- signature pad ---------------- */
@@ -324,8 +362,16 @@
     canvas.addEventListener('pointerup', stop);
     canvas.addEventListener('pointercancel', stop);
 
+    // No mouse or finger handy (keyboard, screen reader): the typed name, set in a handwriting face, is the signature
+    function typeName(name) {
+      reset();
+      const r = canvas.getBoundingClientRect();
+      ctx.font = `italic ${Math.round(Math.min(34, r.height * .3))}px "Segoe Script", "Snell Roundhand", "Brush Script MT", cursive`;
+      ctx.fillText(name, 22, r.height - 34, r.width - 110);
+      empty = false;
+    }
     reset();
-    return { clear: reset, isEmpty: () => empty, toDataURL: () => canvas.toDataURL('image/png') };
+    return { clear: reset, isEmpty: () => empty, toDataURL: () => canvas.toDataURL('image/png'), typeName };
   }
 
   /* ---------------- auto sign-out when idle ---------------- */
@@ -671,7 +717,7 @@
         <div class="sb-scrim" id="sb-scrim"></div>
         <div class="main-col">
           <header class="topbar">
-            <button type="button" class="icon-btn menu-toggle" id="menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">${icon('menu')}</button>
+            <button type="button" class="icon-btn menu-toggle" id="menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">${icon('menu')}<span class="count menu-count" hidden></span></button>
             <div class="tb-crumb"><span class="tb-group"></span><span class="menu-current"></span></div>
             <div class="tb-actions">
               <button id="theme-toggle" class="icon-btn theme-toggle" type="button"></button>
@@ -769,7 +815,7 @@
   async function refreshAdminCount() {
     if (isShiftSupervisor() && !isManager() && $('.sup-count')) {   // a shift supervisor: their shift's requests waiting on them
       const { data, error } = await sb.from('time_off_requests').select('id, user_id, type, status').neq('user_id', me()).in('type', ['vacation', 'sick', 'comp']).eq('status', 'pending');
-      if (!error) { const n = (data || []).filter((r) => shiftCanDecide(r)).length; $$('.sup-count').forEach((c) => { c.textContent = n; c.hidden = !n; }); }
+      if (!error) { const n = (data || []).filter((r) => shiftCanDecide(r)).length; $$('.sup-count').forEach((c) => { c.textContent = n; c.hidden = !n; }); showWaiting(n, 'timeoff'); }
       return;
     }
     if (!isManager() || !$('.tab-count')) return;
@@ -781,6 +827,19 @@
     if (ts.error || to.error) return;
     const n = (ts.count || 0) + (to.count || 0);
     $$('.tab-count').forEach((c) => { c.textContent = n; c.hidden = !n; });
+    showWaiting(n, 'review');
+  }
+  // Approvers: what's waiting on them, on the menu button (phones) and at the top of the Calendar
+  function showWaiting(n, view) {
+    state.waiting = { n, view };
+    const mc = $('#menu-toggle .menu-count');
+    if (mc) { mc.textContent = n; mc.hidden = !n; $('#menu-toggle').setAttribute('aria-label', n ? `Open menu (${n} waiting for your approval)` : 'Open menu'); }
+    const box = $('#due');
+    $('.waiting-line', box || document)?.remove();
+    if (!box || !n || state.view !== 'calendar') return;
+    box.insertAdjacentHTML('afterbegin', `<div class="period-line waiting-line"><span>${icon('check')}<strong>${n} waiting for your approval</strong></span>
+      <button class="btn small primary" type="button" id="waiting-go">Review</button></div>`);
+    $('#waiting-go').onclick = () => { showView(view); window.scrollTo(0, 0); };
   }
 
   // Save any timesheet draft that's waiting when the page is hidden or closed
@@ -826,9 +885,10 @@
         : filled ? [`${filled} of ${PERIOD_DAYS} days filled in · due ${dueDay}`, 'Continue']
         : [`not started · due ${dueDay}`, 'Start'];
       box.innerHTML = `<div class="period-line"><span>${icon('clock')}Timesheet for this pay period, ${esc(periodLabel(cur))}: <strong>${esc(msg)}</strong></span>
-        ${btn ? `<button class="btn small" type="button" data-due="${cur}">${btn}</button>` : ''}</div>`;
+        ${btn ? `<button class="btn small${btn === 'View' ? '' : ' primary'}" type="button" data-due="${cur}">${btn}</button>` : ''}</div>`;
     }
     $$('[data-due]', box).forEach((b) => { b.onclick = () => { state.tsPeriod = b.dataset.due; showView('timesheets'); }; });
+    if (state.waiting) showWaiting(state.waiting.n, state.waiting.view);
   }
 
   // The row of admin links (Home · Approvals · Payroll · People · Uniforms · Settings)
@@ -884,7 +944,7 @@
   const HALF_HOURS = [...Array(96)].map((_, i) => {
     const h = Math.floor(i / 4), m = String((i % 4) * 15).padStart(2, '0');
     const v = `${String(h).padStart(2, '0')}:${m}`;
-    return [v, clock(v)];
+    return [v, v === '00:00' ? '12a midnight' : v === '12:00' ? '12p noon' : clock(v)];
   });
   const isHalfHourTime = (v) => /^([01]\d|2[0-3]):(00|15|30|45)$/.test(v);
   const isHalfStep = (n) => Math.abs(n * 4 - Math.round(n * 4)) < 1e-9;   // quarter hours
@@ -902,9 +962,14 @@
       ? `<option value="usual">★ ${esc(shiftText(p.usual_in, p.usual_out))} (usual)</option>`
       : `<option value="usual">★ ${esc(clock(p.usual_out))} (usual)</option>`;
   }
+  // The list starts at the hour the shift usually starts or ends (6a if there's no usual shift), so the
+  // likely times are on top and the list wraps around midnight from there
   function timeSelect(cls, value, label, usual = false) {
     const extra = value && !isHalfHourTime(value) ? `<option value="${esc(value)}" selected>${esc(value)} (fix)</option>` : '';
-    return `<select class="${cls}" aria-label="${label}"><option value=""></option>${usual ? usualOption(cls) : ''}${extra}${HALF_HOURS.map(([v, l]) =>
+    const u = hasUsual() ? usualOf() : null;
+    const from = Number(((cls === 't-out' || cls === 'u-out') ? u?.usual_out : u?.usual_in)?.slice(0, 2) ?? 6) * 4;
+    const list = [...HALF_HOURS.slice(from), ...HALF_HOURS.slice(0, from)];
+    return `<select class="${cls}" aria-label="${label}"><option value=""></option>${usual ? usualOption(cls) : ''}${extra}${list.map(([v, l]) =>
       `<option value="${v}" ${v === value ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   }
   // A preset list (plus Custom…) for choosing someone's usual hours
@@ -1048,20 +1113,73 @@
     } else warn.classList.add('hidden');
   }
 
-  // What a signature certifies, in one look, before it's sent
-  function reviewBeforeSigning({ period, worked, extras, duty_hours, paid, days, replacing }) {
-    const line = (l, v, strong) => `<tr${strong ? ' class="total"' : ''}><th>${esc(l)}</th><td class="num">${hrs(v)}</td></tr>`;
-    const duties = duty_hours.filter((d) => d.hours > 0).map((d) => line(state.duties.find((x) => x.id === d.duty_id)?.label || 'Special duty', d.hours)).join('');
-    return askConfirm({
-      title: `Sign your timesheet for ${periodLabel(period)}?`,
-      body: `<p>You’re certifying these hours are accurate and true.${replacing ? ' This replaces the timesheet you already sent.' : ''}</p>
+  // Review, then sign: the whole period as it'll be sent (every day, blanks called out, the totals),
+  // and the signature, typed name and agreement right under it. Resolves { signature, name } or null.
+  function signTimesheet({ period, entries, worked, extras, duty_hours, paid, replacing }) {
+    return new Promise((resolve) => {
+      const days = periodDays(period), byDay = {};
+      entries.forEach((e) => { if (e.in) (byDay[e.date] ||= []).push(e); });
+      const blank = days.filter((d) => !byDay[d]);
+      const kindOf = (x) => x.leave ? leaveName(x.leave) : x.duty_id ? (state.duties.find((d) => d.id === x.duty_id)?.name || 'Special') : '';
+      const dayCell = (iso) => {
+        const b = byDay[iso] || [];
+        const kinds = [...new Set(b.map(kindOf).filter(Boolean))];
+        return `<li class="rv-day${b.length ? '' : ' is-blank'}"><span class="rv-wd">${esc(fmtDay(iso))}</span><span class="rv-d">${esc(monthDay(iso))}</span>
+          <span class="rv-h">${b.length ? hrs(b.reduce((a, x) => a + x.hours, 0)) : 'none'}</span>${kinds.length ? `<span class="rv-k">${esc(kinds.join(', '))}</span>` : ''}</li>`;
+      };
+      const line = (l, v, strong) => `<tr${strong ? ' class="total"' : ''}><th>${esc(l)}</th><td class="num">${hrs(v)}</td></tr>`;
+      const duties = duty_hours.filter((d) => d.hours > 0).map((d) => line(state.duties.find((x) => x.id === d.duty_id)?.label || 'Special duty', d.hours)).join('');
+      const blankList = blank.map((d) => `${fmtDay(d)} ${monthDay(d)}`);
+      openModal(`<h2>Review and sign</h2>
+        <p class="rv-period">Pay period ${esc(periodLabel(period))}${replacing ? '. This replaces the timesheet you already sent.' : ''}</p>
+        <div class="rv-days" aria-label="Hours by day">${[0, 1].map((w) => `<ol class="rv-week">${days.slice(w * 7, w * 7 + 7).map(dayCell).join('')}</ol>`).join('')}</div>
+        ${blank.length ? `<p class="notice warn rv-blank"><strong>${blank.length} day${blank.length === 1 ? ' has' : 's have'} no time${blank.length <= 6 ? `: ${esc(blankList.join(', '))}` : ''}.</strong>
+          If you worked or took leave on any of ${blank.length === 1 ? 'it' : 'them'}, go back and add it.</p>` : ''}
         <div class="table-wrap"><table class="grid review-sum"><tbody>
-          ${line(`Hours worked (${days} day${days === 1 ? '' : 's'})`, round2(worked))}
+          ${line('Hours worked', round2(worked))}
           ${EXTRA_HOURS.filter(([k]) => extras[k] > 0).map(([k, l]) => line(l.replace(/^Total /, ''), extras[k])).join('')}
           ${duties}
           ${line('To be paid', paid, true)}
-        </tbody></table></div>`,
-      ok: 'Sign & submit', cancel: 'Go back and check'
+        </tbody></table></div>
+        <form id="sign-form" novalidate>
+          <fieldset class="sign">
+            <legend>Sign</legend>
+            <div class="sig-box" id="sig-box">
+              <canvas id="sig" aria-label="Signature box: sign with your mouse or finger"></canvas>
+              <span class="sig-line" aria-hidden="true"><span>×</span>Sign here</span>
+              <button type="button" class="btn small" id="sig-clear">Clear</button>
+            </div>
+            <label>Type your full name<input id="ts-name" autocomplete="name"></label>
+            <button type="button" class="btn-link sig-typed" id="sig-typed">Can’t draw? Sign with your typed name</button>
+            <label class="check" id="ts-agree-label"><input type="checkbox" id="ts-agree">
+              <span>I agree the time reported is accurate and true, and that my electronic signature is the legal equivalent of my handwritten signature.</span></label>
+          </fieldset>
+          <div class="row confirm-actions"><button type="submit" class="btn primary" id="sign-ok">Sign &amp; submit</button><button type="button" class="btn" id="sign-back">Go back and check</button></div>
+        </form>`);
+      modalOnClose = () => resolve(null);
+      const pad = createSignaturePad($('#sig')), box = $('#sig-box');
+      const signed = (on) => { box.classList.toggle('signed', on); if (on) { box.classList.remove('has-error'); $('#sig-box + .field-error')?.remove(); } };
+      $('#sig').addEventListener('pointerdown', () => signed(true));
+      $('#sig-clear').onclick = () => { pad.clear(); signed(false); };
+      $('#sig-typed').onclick = () => {
+        const n = $('#ts-name').value.trim();
+        if (!n) return showFieldError($('#ts-name'), 'Type your full name first.');
+        pad.typeName(n); signed(true);
+      };
+      $('#sign-form').addEventListener('input', (e) => {
+        const host = e.target.closest('.has-error'); if (!host) return;
+        host.classList.remove('has-error'); host.nextElementSibling?.classList.contains('field-error') && host.nextElementSibling.remove();
+      });
+      $('#sign-back').onclick = closeModal;
+      $('#sign-form').onsubmit = (e) => {
+        e.preventDefault();
+        if (pad.isEmpty()) return showFieldError(box, 'Sign in the box, or type your name and use “Sign with your typed name”.');
+        const name = $('#ts-name').value.trim();
+        if (!name) return showFieldError($('#ts-name'), 'Type your full name under your signature.');
+        if (!$('#ts-agree').checked) return showFieldError($('#ts-agree-label'), 'Check the box agreeing the time is accurate.');
+        const out = { signature: pad.toDataURL(), name };
+        modalOnClose = null; closeModal(); resolve(out);
+      };
     });
   }
 
@@ -1099,26 +1217,27 @@
     el.innerHTML = `
       ${other ? `<button class="btn-link" type="button" id="ts-back">← ${esc(other.full_name || 'Back')}</button>` : ''}
       <section class="card">
-        <h2>${other ? `Timesheet for ${esc(other.full_name)}` : 'Submit a timesheet'}</h2>
+        <div class="card-head"><h2>${other ? `Timesheet for ${esc(other.full_name)}` : 'Submit a timesheet'}</h2>
+          ${other ? '' : '<button type="button" class="btn-link" id="ts-help">How timesheets work</button>'}</div>
         ${other ? `<p class="notice">You’re filling this out for ${esc(other.full_name)}. When you save it, it goes to them to check and sign, then it comes back for approval like any other timesheet.</p>` : ''}
         <form id="ts-form" autocomplete="off" novalidate>
           <div class="row">
             <label>Pay period${periodSelect('ts-period', state.tsPeriod || currentPeriod(), mine.map((t) => t.period_start))}</label>
           </div>
+          <div id="ts-status" class="notice hidden"></div>
           <div class="usual-bar" id="ts-usual" ${other ? 'hidden' : ''}><span class="usual-label">My usual hours</span>${usualPicker(state.profile.usual_in, state.profile.usual_out)}
             <span class="hint" id="ts-usual-hint">${hasUsual() ? 'Use <strong>Fill my usual shift</strong> below, or pick <strong>★</strong> at the top of any Time in list.' : 'Set your usual hours to fill in your shift with one tap.'}</span></div>
-          <div id="ts-status" class="notice hidden"></div>
           <div id="ts-draft-note" class="notice hidden"></div>
           <div id="ts-holiday" class="notice holiday-note hidden"></div>
           <div class="ts-tools">
             <button type="button" class="btn small" id="ts-fill">${icon('clock')}${other ? 'Fill in a shift…' : 'Fill my usual shift…'}</button>
+            <p class="hint ts-help">Took a day off? Enter the hours and pick <strong>Vacation</strong>, <strong>Sick</strong> or <strong>Floating holiday</strong> as the type. Tap <strong>+</strong> by a date to add another block of time${segDuties.length ? ' (e.g. Traffic OT)' : ''}. Overnight shifts work automatically.</p>
           </div>
           <div class="ts-days"><div class="ts-cols" aria-hidden="true"><span>Day</span><span>In</span><span>Out</span><span>Hrs</span><span></span></div>
           <div class="table-wrap"><table class="grid entry">
             <thead><tr><th>Date</th><th>Time in</th><th>Time out</th><th class="num">Hours</th><th>Explanation of overtime or absences</th></tr></thead>
             <tbody id="ts-rows"></tbody>
           </table></div></div>
-          <p class="hint">Took a day off? Enter the hours and pick <strong>Vacation</strong>, <strong>Sick</strong> or <strong>Floating holiday</strong>; they’re added to that line below (you can still change the line). Tap <strong>+</strong> by a date to add another block of time${segDuties.length ? ' (e.g. Traffic OT)' : ''}. Overnight shifts work automatically.</p>
 
           <div class="table-wrap"><table class="grid extras">
             <tbody>
@@ -1138,19 +1257,7 @@
           </table></div>
           <div id="ts-warn" class="notice warn hidden"></div>
 
-          ${other ? `<label>What did you fill in or change? (${esc(first)} will see this)<textarea id="ts-prep-note" rows="2" maxlength="500" placeholder="e.g. Turned in a paper timesheet / Out time on 10/4 was 17:00"></textarea></label>
-` : `
-          <fieldset class="sign">
-            <legend>Employee signature</legend>
-            <div class="sig-box" id="sig-box">
-              <canvas id="sig" aria-label="Signature box: sign with your mouse or finger"></canvas>
-              <span class="sig-line" aria-hidden="true"><span>×</span>Sign here</span>
-              <button type="button" class="btn small" id="sig-clear">Clear</button>
-            </div>
-            <label>Type your full name<input id="ts-name" autocomplete="name"></label>
-            <label class="check" id="ts-agree-label"><input type="checkbox" id="ts-agree">
-              <span>I agree the time reported is accurate and true, and that my electronic signature is the legal equivalent of my handwritten signature.</span></label>
-          </fieldset>`}
+          ${other ? `<label>What did you fill in or change? (${esc(first)} will see this)<textarea id="ts-prep-note" rows="2" maxlength="500" placeholder="e.g. Turned in a paper timesheet / Out time on 10/4 was 17:00"></textarea></label>` : ''}
           <div class="ts-bar">
             <div class="ts-bar-sum"><span class="ts-bar-n" id="ts-bar-paid">0</span><span class="ts-bar-l">hrs to be paid</span><span class="hint" id="ts-draft" aria-live="polite"></span></div>
             <button class="btn primary" type="submit" id="ts-submit">${other ? `Save for ${esc(first)} to sign` : 'Review &amp; sign'}</button>
@@ -1162,6 +1269,30 @@
         ${mine.length > TS_RECENT ? `<button class="btn small" type="button" id="ts-all">Show all ${mine.length}</button>` : ''}
       </section>`}`;
     $('#ts-back')?.addEventListener('click', () => openProfile(other.id));
+    $('#ts-help')?.addEventListener('click', () => {
+      openModal(`<h2>How timesheets work</h2>
+        <div class="help">
+          <h3>Each pay period</h3>
+          <p>A pay period is ${PERIOD_DAYS} days. Fill in your timesheet as you go; it saves a draft as you type, so you can stop and come back on any device.</p>
+          <h3>Filling it in</h3>
+          <ul>
+            <li>Pick a time in and time out for each day you worked. Times go in 15-minute steps, and overnight shifts work on their own.</li>
+            <li><strong>Fill my usual shift</strong> puts your usual hours on the days you pick. Set your usual hours at the top of the form.</li>
+            <li>Tap <strong>+</strong> by a date to add a second block of time that day${segDuties.length ? ', for example Traffic OT' : ''}.</li>
+            <li>Took a day off? Enter the hours and pick <strong>Vacation</strong>, <strong>Sick</strong> or <strong>Floating holiday</strong> as the type. They go on that line at the bottom.</li>
+            ${segDuties.length ? '<li><strong>Special duties</strong> (like K9 or Traffic OT) have their own lines at the bottom. Mark a block of time with the duty and the line fills in, or type the hours on the line.</li>' : ''}
+          </ul>
+          <h3>Signing</h3>
+          <p><strong>Review &amp; sign</strong> shows every day of the period, points out days with no time, and adds up the totals. Check it, then sign in the box (or type your name and use <strong>Sign with your typed name</strong>) and agree.</p>
+          <h3>After you send it</h3>
+          <ul>
+            <li>It waits for approval. Until it’s approved you can <strong>Edit and re-sign</strong>; that replaces what you sent.</li>
+            <li>If it’s sent back, you’ll see why at the top of the form. Fix it and sign again.</li>
+            <li>Once it’s approved, it’s locked.</li>
+          </ul>
+          <p class="hint">Something not covered here? Ask your supervisor.</p>
+        </div>`);
+    });
 
     bindTimesheetButtons(el, mine);
     state.tsPeriod = null;   // a banner's "Fill it out" picks the period once
@@ -1171,11 +1302,6 @@
       bindTimesheetButtons($('#ts-list'), mine);
       e.target.remove();
     });
-    const pad = other ? null : createSignaturePad($('#sig'));
-    if (pad) {
-      $('#sig').addEventListener('pointerdown', () => { $('#sig-box').classList.add('signed'); $('#sig-box').classList.remove('has-error'); $('#sig-box + .field-error')?.remove(); });
-      $('#sig-clear').onclick = () => { pad.clear(); $('#sig-box').classList.remove('signed'); };
-    }
     $('#ts-form').addEventListener('input', (e) => {
       const host = e.target.closest('.has-error');
       if (!host) return;
@@ -1238,7 +1364,7 @@
     };
     $('#ts-rows').addEventListener('input', applyUsual);
     $('#ts-rows').addEventListener('change', applyUsual);
-    const isTimeField = (t) => !t.closest('.sign') && !t.closest('#ts-usual') && t.id !== 'ts-period';
+    const isTimeField = (t) => !t.closest('#ts-usual') && t.id !== 'ts-period' && t.id !== 'ts-prep-note';
     $('#ts-form').addEventListener('input', (e) => { if (isTimeField(e.target)) { recalc(); queueDraft(); } });
     $('#ts-form').addEventListener('change', (e) => { if (isTimeField(e.target)) queueDraft(); });
     bindUsualPicker($('#ts-usual'), async () => {
@@ -1329,7 +1455,8 @@
     const loadPeriod = () => {
       const p = periodInput.value;
       existing = mine.find((t) => t.period_start === p) || null;
-      const note = $('#ts-status'), btn = $('#ts-submit');
+      const note = $('#ts-status'), btn = $('#ts-submit'), form = $('#ts-form');
+      let done = false;   // sent or locked: show the receipt, fold the form away
       btn.disabled = false;
       note.className = 'notice hidden';
       if (existing && other) {
@@ -1342,8 +1469,11 @@
       } else if (existing) {
         note.className = 'notice';
         if (existing.status === 'approved') {
-          note.textContent = 'This pay period is already approved and locked.';
-          btn.disabled = true;
+          note.className = 'notice ok receipt';
+          note.innerHTML = `${icon('check')}<div><strong>Approved and locked${existing.reviewed_at ? ` ${esc(fmtDateTime(existing.reviewed_at))}` : ''}.</strong>
+            Nothing more to do for this pay period. <button type="button" class="btn-link" id="ts-view-sub">View or print it</button></div>`;
+          $('#ts-view-sub').onclick = () => openTimesheet(existing);
+          btn.disabled = true; done = true;
         } else if (existing.status === 'needs_signature') {
           note.className = 'notice warn';
           note.innerHTML = `<strong>${esc(personName(existing.prepared_by, 'A manager'))}</strong> filled in this timesheet for you${existing.prepared_note ? `: <em>“${esc(existing.prepared_note)}”</em>` : '.'} Check it, change anything that’s wrong, then sign and submit.`;
@@ -1352,10 +1482,13 @@
         } else {
           const just = state.tsJustSubmitted === p;
           note.className = 'notice ok receipt';
-          note.innerHTML = `${icon('check')}<div><strong>${just ? 'Signed and submitted' : 'Submitted'} ${esc(fmtShort(isoDate(new Date(existing.signed_at))))} at ${esc(fmtTime(existing.signed_at))}.</strong>
+          note.innerHTML = `${icon('check')}<div><strong>${just ? 'Signed and submitted' : 'Submitted'} ${esc(fmtDateTime(existing.signed_at))}.</strong>
             Waiting for approval. <button type="button" class="btn-link" id="ts-view-sub">View or print it</button>
-            <div class="hint">Need to change something? Edit below and sign again; that replaces what you sent.</div></div>`;
+            <div class="receipt-edit">Need to change something? <button type="button" class="btn small" id="ts-edit">Edit and re-sign</button>
+            <span class="hint">Signing again replaces what you sent.</span></div></div>`;
           $('#ts-view-sub').onclick = () => openTimesheet(existing);
+          $('#ts-edit').onclick = () => { form.classList.remove('ts-done'); $('.receipt-edit', note)?.remove(); $('#ts-fill').focus(); };
+          done = true;
         }
         state.tsJustSubmitted = null;
       }
@@ -1388,12 +1521,13 @@
       if (draft && (existing?.status === 'approved' || (existing && new Date(draft.updated_at) <= new Date(existing.prepared_at && existing.status === 'needs_signature' ? existing.prepared_at : existing.signed_at)))) {
         discardDraft(p);   // already signed or locked since it was saved
       } else if (draft) {
+        done = false;   // unsent edits on top of what was sent: keep the form open
         const d = draft.data || {};
         buildRows(p, d.entries || []);
         EXTRA_HOURS.forEach(([k]) => { $(`#x-${k}`).value = d.extras?.[k] ?? ''; });
         $$('.duty-input').forEach((i) => { i.value = d.duties?.[i.dataset.duty] ?? ''; });
         draftNote.className = 'notice';
-        draftNote.innerHTML = `Picked up where you left off (saved ${esc(fmtShort(isoDate(new Date(draft.updated_at))))} at ${esc(fmtTime(draft.updated_at))}).
+        draftNote.innerHTML = `Picked up where you left off (saved ${esc(fmtDateTime(draft.updated_at))}).
           ${existing ? 'Your submitted timesheet hasn’t changed. These edits only count once you sign and submit again.' : 'Sign and submit when you’re done.'}
           <button type="button" class="btn-link" id="ts-discard">${existing ? 'Discard these edits' : 'Start over'}</button>`;
         $('#ts-discard').onclick = async () => {
@@ -1403,6 +1537,7 @@
           loadPeriod();
         };
       }
+      form.classList.toggle('ts-done', done);
       recalc();
     };
     loadPeriod();
@@ -1455,15 +1590,9 @@
           openProfile(other.id);
           return;
         }
-        if (pad.isEmpty()) throw new FieldError('Sign in the signature box.', $('#sig-box'));
-        const name = $('#ts-name').value.trim();
-        if (!name) throw new FieldError('Type your full name under your signature.', $('#ts-name'));
-        if (!$('#ts-agree').checked) throw new FieldError('Check the box agreeing the time is accurate.', $('#ts-agree-label'));
-
-        // Last look before signing: what this signature certifies (F6)
-        const ok = await reviewBeforeSigning({ period: periodInput.value, worked: entries.filter((x) => !x.leave && !x.duty_id).reduce((a, x) => a + x.hours, 0),
-          extras, duty_hours, paid: num($('#ts-paid').textContent), days: new Set(entries.filter((x) => x.in).map((x) => x.date)).size, replacing: !!existing });
-        if (!ok) return;
+        const signed = await signTimesheet({ period: periodInput.value, entries, worked: entries.filter((x) => !x.leave && !x.duty_id).reduce((a, x) => a + x.hours, 0),
+          extras, duty_hours, paid: num($('#ts-paid').textContent), replacing: !!existing });
+        if (!signed) return;
 
         const row = {
           period_start: periodInput.value,
@@ -1472,8 +1601,8 @@
           duty_hours,
           traffic_ot_hours: 0,
           k9_hours: 0,
-          signature_data: pad.toDataURL(),
-          signed_name: name,
+          signature_data: signed.signature,
+          signed_name: signed.name,
           status: 'submitted'
         };
         const res = existing
@@ -1491,26 +1620,26 @@
   };
 
   /* ---------------- timesheets: lists & printable sheet ---------------- */
-  function timesheetTable(list, mgr, bulk = false) {
+  function timesheetTable(list, mgr, bulk = false, awaiting = false) {
     if (!list.length) return '<p class="muted">Nothing here yet.</p>';
     return `<div class="table-wrap"><table class="list${bulk ? ' bulk' : ''}">
-      <thead><tr>${bulk ? '<th class="pick"><input type="checkbox" id="ts-pick-all" aria-label="Select all"></th>' : ''}${mgr && mgr !== 'person' ? '<th>Employee</th>' : ''}<th>Pay period</th><th class="num">Worked</th><th>Special / grant OT</th><th class="num">To be paid</th><th>Status</th><th>Signed</th><th></th></tr></thead>
+      <thead><tr>${bulk ? '<th class="pick"><input type="checkbox" id="ts-pick-all" aria-label="Select all"></th>' : ''}${mgr && mgr !== 'person' ? '<th>Employee</th>' : ''}<th>Pay period</th><th class="num">Worked</th><th title="Special-duty and grant-funded overtime hours (K9, Traffic OT…)">Special duty</th><th class="num">To be paid</th>${awaiting ? '' : '<th>Status</th>'}<th>Signed</th><th></th></tr></thead>
       <tbody>${list.map((t) => `<tr>
         ${bulk ? `<td class="pick" data-label=""><input type="checkbox" class="ts-pick" value="${t.id}" aria-label="Select ${esc(personName(t.user_id, 'this timesheet'))}"></td>` : ''}
         ${mgr && mgr !== 'person' ? `<td>${esc(personName(t.user_id, 'Unknown'))}</td>` : ''}
         <td>${esc(periodLabel(t.period_start))}</td>
         <td class="num">${hrs(t.total_hours)}</td>
-        <td>${dutyChips(t) || '<span class="muted">—</span>'}</td>
+        ${dutyChips(t) ? `<td>${dutyChips(t)}</td>` : '<td class="none"><span class="muted">—</span></td>'}
         <td class="num">${hrs(t.total_paid_hours)}</td>
-        <td>${badge(t.status)}</td>
+        ${awaiting ? '' : `<td>${badge(t.status)}</td>`}
         <td>${esc(fmtDateTime(t.signed_at))}</td>
         <td class="right"><button class="btn small" data-ts="${t.id}">${mgr && t.status === 'submitted' ? 'Review' : 'View / Print'}</button></td>
       </tr>`).join('')}</tbody></table></div>`;
   }
 
-  function bindTimesheetButtons(el, list) {
+  function bindTimesheetButtons(el, list, queue = null) {
     $$('[data-ts]', el).forEach((b) => {
-      b.onclick = () => openTimesheet(list.find((t) => t.id === b.dataset.ts));
+      b.onclick = () => openTimesheet(list.find((t) => t.id === b.dataset.ts), queue);
     });
   }
 
@@ -1585,19 +1714,23 @@
       ${r.manager_note ? `<br>Manager note: ${esc(r.manager_note)}` : ''}</p>`;
   }
 
-  function reviewControls(denyLabel, approveLabel = 'Approve') {
+  function reviewControls(denyLabel, approveLabel = 'Approve', next = null) {
     return `<div class="review no-print">
       <label>Note to employee <span class="muted">(needed to ${esc(denyLabel.toLowerCase())})</span><textarea id="rv-note" rows="2"></textarea></label>
       <div class="actions">
         <button class="btn primary" id="rv-approve">${esc(approveLabel)}</button>
+        ${next ? `<button class="btn" id="rv-approve-next" title="Approve this one, then open ${esc(next)}’s">Approve, then open next</button>` : ''}
         <button class="btn danger" id="rv-deny">${denyLabel}</button>
       </div></div>`;
   }
 
-  function bindReview(table, id, denyStatus) {
-    const act = (status, btn) => withBusy(btn, async () => {
+  function bindReview(table, id, denyStatus, { who = '', next = null } = {}) {
+    const act = (status, btn, goNext = false) => withBusy(btn, async () => {
       if (status !== 'approved' && !$('#rv-note').value.trim())
         throw new FieldError(table === 'timesheets' ? 'Say what needs fixing, so they know what to change.' : 'Say why, so they know.', $('#rv-note'));
+      // Approving a timesheet locks it: one question first, the same as approving several at once
+      if (status === 'approved' && table === 'timesheets'
+        && !(await askConfirm({ title: `Approve and lock ${who ? `${who}’s` : 'this'} timesheet?`, body: '<p>Once it’s locked, changing it means fixing it for them, and it goes back to them to sign.</p>', ok: 'Approve and lock' }))) return;
       const { error } = await sb.from(table)
         .update({ status, manager_note: $('#rv-note').value.trim() || null }).eq('id', id);
       if (error) throw error;
@@ -1605,9 +1738,11 @@
       else if (status === 'rejected') notify('timesheet_returned', id);
       closeModal();
       toast(status === 'approved' ? 'Approved.' : 'Sent back to employee.');
-      showView(state.view);
+      await showView(state.view);
+      if (goNext && next) next();
     });
     $('#rv-approve').onclick = (e) => act('approved', e.target);
+    $('#rv-approve-next')?.addEventListener('click', (e) => act('approved', e.target, true));
     $('#rv-deny').onclick = (e) => act(denyStatus, e.target);
   }
 
@@ -1631,8 +1766,11 @@
       <button type="button" class="btn small sheet-show" id="sheet-show">View as printed</button>
     </div>`;
   }
-  function openTimesheet(t) {
+  function openTimesheet(t, queue = null) {
     const canReview = isManager() && t.status === 'submitted';
+    // from the waiting list: the next one still waiting after this
+    const rest = canReview && queue ? queue.filter((x) => x.id !== t.id && x.status === 'submitted') : [];
+    const nextT = rest[0] || null;
     openModal(`
       <div class="modal-head no-print">
         <strong>${esc(personName(t.user_id, 'Employee'))}</strong> · ${esc(periodLabel(t.period_start))} ${badge(t.status)}
@@ -1640,13 +1778,13 @@
       </div>
       ${sheetSummary(t)}
       <div class="print-area sheet-scroll"><div class="sheet-page">${sheetHTML(t)}</div></div>
-      ${canReview ? reviewControls('Send back', 'Approve and lock') : ''}
+      ${canReview ? reviewControls('Send back', 'Approve and lock', nextT ? personName(nextT.user_id, 'the next one') : null) : ''}
       <div class="actions no-print"><button class="btn" id="print-btn">Print / Save PDF</button>
         ${isManager() && t.user_id !== me() && state.people[t.user_id]?.active !== false ? '<button class="btn" id="ts-fix">Fix this timesheet</button>' : ''}</div>`);
     $('#print-btn').onclick = () => window.print();
     $('#sheet-show').onclick = (e) => { const on = $('#modal-body').classList.toggle('show-sheet'); e.target.textContent = on ? 'Hide printed form' : 'View as printed'; };
     $('#ts-fix')?.addEventListener('click', () => { closeModal(); fillOutFor(t.user_id, t.period_start); });
-    if (canReview) bindReview('timesheets', t.id, 'rejected');
+    if (canReview) bindReview('timesheets', t.id, 'rejected', { who: personName(t.user_id, ''), next: nextT ? () => openTimesheet(nextT, rest) : null });
   }
 
   function openManySheets(list, title) {
@@ -1712,8 +1850,10 @@
     ledger.forEach((l) => { run += l.hours; l.after = run; });
     ledger.reverse();
 
-    const supCard = isShiftSupervisor() ? `<section class="card" id="shift-reqs"><h2>${esc(state.profile.shift)} Shift requests to approve <span class="count${shiftWaiting.length ? '' : ' muted-count'}">${shiftWaiting.length}</span></h2>
-        <div id="shift-waiting">${shiftWaiting.length ? timeOffTable(shiftWaiting, true) : '<p class="muted">Nothing waiting.</p>'}</div>
+    const supBulk = shiftWaiting.filter((r) => r.status === 'pending').length > 1;
+    const supCard = isShiftSupervisor() ? `<section class="card" id="shift-reqs"><div class="card-head"><h2>${esc(state.profile.shift)} Shift requests to approve <span class="count${shiftWaiting.length ? '' : ' muted-count'}">${shiftWaiting.length}</span></h2>
+          ${supBulk ? '<button type="button" class="btn small" id="to-bulk" disabled>Approve selected</button>' : ''}</div>
+        <div id="shift-waiting">${shiftWaiting.length ? timeOffTable(shiftWaiting, true, supBulk, true) : '<p class="muted">Nothing waiting.</p>'}</div>
         ${shiftDecided.length ? `<details class="fold"><summary><h3>Recently decided</h3></summary><div id="shift-decided">${timeOffTable(shiftDecided, true)}</div></details>` : ''}
       </section>` : '';
     el.innerHTML = `${shiftWaiting.length ? supCard : ''}${hasComp(state.profile) ? `
@@ -1742,7 +1882,7 @@
         <div class="seg-toggle to-mode" role="group" aria-label="What do you want to do?">
           <button type="button" data-mode="off" class="on">Request time off</button><button type="button" data-mode="use">Use comp time</button><button type="button" data-mode="earn">Log comp time earned</button>
         </div>` : '<h2>Request time off</h2>'}
-        <form id="to-form" autocomplete="off">
+        <form id="to-form" autocomplete="off" novalidate>
           <div class="row">
             <label class="m-off">Type<select name="type">${requestTypes().filter(([k]) => k !== 'comp').map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
             <label class="m-off m-use">First day<input type="date" name="start"></label>
@@ -1823,16 +1963,19 @@
       if (mode === 'use' && hours > available
           && !(await askConfirm({ title: 'Not enough comp time', body: `<p>You only have ${hrs(available)} comp hours available. Send the request for ${hrs(hours)} hours anyway?</p>`, ok: 'Send anyway' }))) return;
       withBusy($('#to-submit'), async () => {
-        if (!(hours > 0) || !isHalfStep(hours)) throw new Error('Hours must be in quarter-hour steps (for example 4, 4.25 or 12).');
+        const badHours = () => !(hours > 0) || !isHalfStep(hours);
+        const hoursErr = () => new FieldError(hours > 0 ? 'Hours must be in quarter-hour steps (for example 4, 4.25 or 12).' : 'Enter the hours.', form.hours);
         let row;
         if (mode === 'earn') {
-          if (!form.worked.value) throw new Error('Pick the day you worked.');
-          if (!form.reason.value.trim()) throw new Error('Say what the comp time was earned for.');
+          if (!form.worked.value) throw new FieldError('Pick the day you worked.', form.worked);
+          if (badHours()) throw hoursErr();
+          if (!form.reason.value.trim()) throw new FieldError('Say what the comp time was earned for.', form.reason);
           // hours worked; the database credits time and a half
           row = { type: 'comp_earned', start_date: form.worked.value, end_date: form.worked.value, hours, hours_worked: hours, reason: form.reason.value.trim() };
         } else {
-          if (!form.start.value) throw new Error('Pick the first day.');
-          if (form.end.value && form.end.value < form.start.value) throw new Error('Last day must be on or after the first day.');
+          if (!form.start.value) throw new FieldError('Pick the first day.', form.start);
+          if (form.end.value && form.end.value < form.start.value) throw new FieldError('Last day must be on or after the first day.', form.end);
+          if (badHours()) throw hoursErr();
           row = { type: mode === 'use' ? 'comp' : form.type.value, start_date: form.start.value, end_date: form.end.value || form.start.value,
                   hours, reason: form.reason.value.trim() || null };
         }
@@ -1845,26 +1988,53 @@
     };
     setMode('off');
     bindTimeOffButtons(el, data.concat(shiftReqs));
+    if ($('#shift-reqs')) bindTimeOffBulk($('#shift-reqs'), shiftWaiting);
   };
 
-  function timeOffTable(list, mgr) {
+  function timeOffTable(list, mgr, bulk = false, awaiting = false) {
     if (!list.length) return '<p class="muted">Nothing here yet.</p>';
-    return `<div class="table-wrap"><table class="list">
-      <thead><tr>${mgr && mgr !== 'person' ? '<th>Employee</th>' : ''}<th>Dates</th><th class="num">Hours</th><th>Type</th><th>Status</th><th>Note</th><th></th></tr></thead>
+    return `<div class="table-wrap"><table class="list${bulk ? ' bulk' : ''}">
+      <thead><tr>${bulk ? '<th class="pick"><input type="checkbox" id="to-pick-all" aria-label="Select all"></th>' : ''}${mgr && mgr !== 'person' ? '<th>Employee</th>' : ''}<th>Dates</th><th class="num">Hours</th><th>Type</th>${awaiting ? '' : '<th>Status</th>'}<th>Note</th><th></th></tr></thead>
       <tbody>${list.map((r) => {
         let action = '';
         if (mgr && r.status === 'pending' && canDecide(r)) action = `<button class="btn small" data-to="${r.id}">Review</button>`;
         else if (mgr) action = `<button class="btn small" data-to="${r.id}">View</button>`;
-        else action = `${r.status === 'pending' ? ` <button class="btn small danger" data-cancel="${r.id}">Cancel request</button> ` : ''}<button class="btn small" data-to="${r.id}">View</button>`;
-        return `<tr class="${r.type === 'comp_earned' ? 'is-earned' : ''}">
+        else action = `<button class="btn small" data-to="${r.id}">View</button>${r.status === 'pending' ? ` <button class="btn-link danger-link" data-cancel="${r.id}">Cancel request</button>` : ''}`;
+        const pick = bulk && r.status === 'pending' && canDecide(r) && r.type !== 'comp_earned';
+        return `<tr>
+          ${bulk ? `<td class="pick" data-label="">${pick ? `<input type="checkbox" class="to-pick" value="${r.id}" aria-label="Select ${esc(personName(r.user_id, 'this request'))}">` : ''}</td>` : ''}
           ${mgr && mgr !== 'person' ? `<td>${esc(personName(r.user_id, 'Unknown'))}</td>` : ''}
           <td>${esc(r.type === 'comp_earned' ? fmtDate(r.start_date) : dateRange(r.start_date, r.end_date))}</td>
           <td class="num">${esc(hoursText(r))}</td>
           <td>${esc(typeLabel(r.type))}</td>
-          <td>${badge(r.status)}</td>
+          ${awaiting ? '' : `<td>${badge(r.status)}</td>`}
           <td class="note">${esc(r.manager_note || (mgr || r.type === 'comp_earned' ? r.reason : '') || '')}</td>
           <td class="right">${action}</td></tr>`;
       }).join('')}</tbody></table></div>`;
+  }
+
+  // Approve several time-off requests at once (ticked in a timeOffTable(..., bulk) list)
+  function bindTimeOffBulk(root, list) {
+    const btn = $('#to-bulk', root); if (!btn) return;
+    const picked = () => $$('.to-pick:checked', root).map((c) => c.value);
+    const sync = () => { const n = picked().length; btn.disabled = !n; btn.textContent = n ? `Approve ${n}` : 'Approve selected'; $('#to-pick-all', root).checked = n === $$('.to-pick', root).length; };
+    $$('.to-pick', root).forEach((c) => c.addEventListener('change', sync));
+    $('#to-pick-all', root)?.addEventListener('change', (e) => { $$('.to-pick', root).forEach((c) => { c.checked = e.target.checked; }); sync(); });
+    btn.onclick = () => withBusy(btn, async () => {
+      const ids = picked(); if (!ids.length) return;
+      const chosen = list.filter((r) => ids.includes(r.id));
+      const lines = chosen.map((r) => `${personName(r.user_id, 'Unknown')}: ${typeLabel(r.type)}, ${dateRange(r.start_date, r.end_date)} (${hoursText(r)})`);
+      if (!(await askConfirm({ title: `Approve ${ids.length} time-off request${ids.length === 1 ? '' : 's'}?`, body: `<ul class="confirm-list">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`, ok: 'Approve' }))) return;
+      // one at a time, so a request the database turns down (e.g. not enough comp time) doesn't stop the rest
+      const failed = [];
+      for (const r of chosen) {
+        const { error } = await sb.from('time_off_requests').update({ status: 'approved', manager_note: null }).eq('id', r.id).eq('status', 'pending');
+        if (error) failed.push(`${personName(r.user_id, 'Unknown')}: ${friendlyError(error)}`); else notify('timeoff_decision', r.id);
+      }
+      const ok = chosen.length - failed.length;
+      toast(failed.length ? `Approved ${ok}. Not approved: ${failed.join('; ')}` : `Approved ${ok} request${ok === 1 ? '' : 's'}.`, !!failed.length);
+      showView(state.view);
+    });
   }
 
   function bindTimeOffButtons(el, list) {
@@ -1989,7 +2159,7 @@
       <thead><tr>${mgr && mgr !== 'person' ? '<th>Employee</th>' : ''}<th>Requested</th><th>Items</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead>
       <tbody>${list.map((o) => `<tr>
         ${mgr && mgr !== 'person' ? `<td>${esc(personName(o.user_id, 'Unknown'))}</td>` : ''}
-        <td>${esc(fmtShort(isoDate(new Date(o.created_at))))}</td>
+        <td>${esc(fmtDate(isoDate(new Date(o.created_at))))}</td>
         <td class="note">${esc(uniformSummary(o))}</td>
         <td class="num">${money(uniformAmount(o))}</td>
         <td>${uniformBadge(o)}</td>
@@ -2399,22 +2569,28 @@
       missingTimesheets(people)
     ]);
     for (const r of [ts, to, uo]) if (r.error) throw r.error;
+    const toBulk = to.data.filter((r) => canDecide(r) && r.type !== 'comp_earned').length > 1;
     el.innerHTML = `
       ${missingCount ? `<section class="card" id="missing"><h2>Haven’t submitted a timesheet <span class="count">${missingCount}</span></h2>
         ${missing.map(({ p, list }) => `<h3 class="due-period">${esc(periodLabel(p))} <span class="muted">${periodEnd(p) === today ? 'due today' : `was due ${esc(fmtShort(periodEnd(p)))}`}</span></h3>
-          <div class="due-people">${list.map((x) => `<span class="chip ${x.sentBack ? '' : 'muted-chip'}" title="${x.sentBack ? 'Sent back, not resubmitted yet' : 'Not submitted'}">${esc(x.full_name || x.email)}${x.sentBack ? ' (sent back)' : ''}</span>`).join(' ')}</div>`).join('')}
-        
+          <div class="due-people">${list.map((x) => `<button type="button" class="chip chip-btn ${x.sentBack ? '' : 'muted-chip'}" data-person="${esc(x.id)}" title="${x.sentBack ? 'Sent back, not resubmitted yet' : 'Not submitted'}: open their profile to fill it out for them">${esc(x.full_name || x.email)}${x.id === me() ? ' (you)' : ''}${x.sentBack ? ' (sent back)' : ''}</button>`).join(' ')}</div>`).join('')}
+        <p class="hint">Tap a name to open their profile, where you can fill it out for them.</p>
       </section>` : ''}
       <section class="card"><div class="card-head"><h2>Timesheets awaiting approval <span class="count">${ts.data.length}</span></h2>
           ${ts.data.length > 1 ? '<button type="button" class="btn small" id="ts-bulk" disabled>Approve and lock selected</button>' : ''}</div>
-        <div id="ts-pending">${ts.data.length ? timesheetTable(ts.data, true, ts.data.length > 1) : '<p class="muted">Nothing waiting.</p>'}</div>
-        ${ts.data.length > 1 ? '<p class="hint">Tick the ones you’ve checked to approve them together. Open one to read it or send it back.</p>' : ''}</section>
-      <section class="card"><h2>Time off awaiting approval <span class="count">${to.data.length}</span></h2>
+        <div id="ts-pending">${ts.data.length ? timesheetTable(ts.data, true, ts.data.length > 1, true) : '<p class="muted">Nothing waiting.</p>'}</div>
+        ${ts.data.length > 1 ? '<p class="hint">Tick the ones you’ve checked to approve them together. Open one to read it or send it back.</p>' : ''}
+        <p class="hint desk-only">On a computer: <kbd>j</kbd> and <kbd>k</kbd> move through the lists, <kbd>Enter</kbd> opens one, <kbd>?</kbd> shows all shortcuts.</p></section>
+      <section class="card"><div class="card-head"><h2>Time off awaiting approval <span class="count">${to.data.length}</span></h2>
+          ${toBulk ? '<button type="button" class="btn small" id="to-bulk" disabled>Approve selected</button>' : ''}</div>
         ${timeOffApprovers().length ? `<p class="hint">Approved or denied by ${esc(approverNames())}.</p>` : ''}
-        <div id="to-pending">${to.data.length ? timeOffTable(to.data, true) : '<p class="muted">Nothing waiting.</p>'}</div></section>
+        <div id="to-pending">${to.data.length ? timeOffTable(to.data, true, toBulk, true) : '<p class="muted">Nothing waiting.</p>'}</div>
+        ${toBulk ? '<p class="hint">Tick the ones you’ve checked to approve them together. Open one to see the details or deny it. Comp earned is always opened one at a time.</p>' : ''}</section>
       ${on('uniforms') ? `<section class="card"><h2>Uniform orders awaiting approval <span class="count">${uo.data.length}</span></h2>
         <div id="uo-pending">${uo.data.length ? uniformTable(uo.data, true) : '<p class="muted">Nothing waiting.</p>'}</div></section>` : ''}`;
-    bindTimesheetButtons($('#ts-pending'), ts.data);
+    bindTimesheetButtons($('#ts-pending'), ts.data, ts.data);
+    $$('#missing [data-person]').forEach((b) => { b.onclick = () => openProfile(b.dataset.person); });
+    bindTimeOffBulk(el, to.data);
     if ($('#ts-bulk')) {
       const picked = () => $$('.ts-pick:checked').map((c) => c.value);
       const sync = () => { const n = picked().length; $('#ts-bulk').disabled = !n; $('#ts-bulk').textContent = n ? `Approve and lock ${n}` : 'Approve and lock selected'; $('#ts-pick-all').checked = n === ts.data.length; };
@@ -2539,7 +2715,24 @@
     }
     // Before printing or exporting "Approved only" for an incomplete period, say who's left out
     async function okToExport() {
-      if ($('#exp-status').value !== 'approved' || $('#exp-duty').value || !ready || ready.p !== $('#exp-period').value) return true;
+      const p = $('#exp-period').value, duty = $('#exp-duty').value;
+      const names = (list) => esc(list.map((x) => x.full_name || x.email || personName(x.user_id, 'Unknown')).join(', '));
+      if ($('#exp-status').value === 'all') {
+        if (!ready || ready.p !== p) return true;
+        const un = [...ready.waiting, ...ready.other];
+        if (!un.length) return true;
+        return askConfirm({ title: `This includes ${un.length} timesheet${un.length === 1 ? ' that isn’t' : 's that aren’t'} approved`, ok: 'Include them', cancel: 'Go back',
+          body: `<p>${names(un)}. The Status column shows which ones. To send payroll approved hours only, choose <strong>Approved only</strong>.</p>` });
+      }
+      if (duty) {
+        const { data, error } = await sb.from('timesheets').select('*').eq('period_start', p).neq('status', 'approved');
+        if (error) return true;
+        const out = data.filter((t) => dutyLines(t).some((d) => d.name === duty && d.hours > 0));
+        if (!out.length) return true;
+        return askConfirm({ title: `${out.length} ${duty} timesheet${out.length === 1 ? ' isn’t' : 's aren’t'} approved yet`, ok: 'Continue without them', cancel: 'Go back',
+          body: `<p>${names(out)} ${out.length === 1 ? 'has' : 'have'} ${esc(duty)} hours on a timesheet that isn’t approved, so ${out.length === 1 ? 'it isn’t' : 'they aren’t'} included. People who haven’t submitted yet aren’t counted here.</p>` });
+      }
+      if (!ready || ready.p !== p) return true;
       const out = [...ready.waiting, ...ready.other, ...ready.missing];
       if (!out.length) return true;
       return askConfirm({ title: `${out.length} ${out.length === 1 ? 'person isn’t' : 'people aren’t'} included`, ok: 'Continue without them', cancel: 'Go back',
@@ -2580,7 +2773,9 @@
           }
         }
       }
-      downloadCSV(`timesheets_${p}_to_${periodEnd(p)}${duty ? '_' + duty.replace(/[^\w]+/g, '-') : ''}.csv`, rows);
+      const file = `timesheets_${p}_to_${periodEnd(p)}${duty ? '_' + duty.replace(/[^\w]+/g, '-') : ''}.csv`;
+      downloadCSV(file, rows);
+      toast(`Downloaded ${data.length} timesheet${data.length === 1 ? '' : 's'} for ${periodLabel(p)} as ${file}.`);
     });
   };
 
@@ -2746,7 +2941,7 @@
         <div class="ann-head">
           ${x.kind === 'training' ? '<span class="tag tag-training">Training</span>' : ''}${x.pinned ? '<span class="tag tag-pin">Pinned</span>' : ''}
           <strong>${esc(x.title)}</strong>
-          <span class="muted ann-date">${esc(new Date(x.created_at).toLocaleDateString())}</span>
+          <span class="muted ann-date">${esc(fmtDate(isoDate(new Date(x.created_at))))}</span>
           ${isManager() ? `<button class="btn-link small-link" data-ann="${x.id}">Edit</button>` : ''}
         </div>
         ${x.body ? `<div class="ann-body">${multiline(x.body)}</div>` : ''}
@@ -2768,12 +2963,12 @@
             <button class="btn small" id="cal-next" aria-label="Next month">›</button>
             <button class="btn small" id="cal-today">Today</button>
           </div>
-          <div class="cal-legend">${isManager() && !state.calMine ? '<span class="lg"><span class="ev-dot ev-off"></span>Who’s off</span>' : ''}<span class="lg"><span class="ev-dot ev-training"></span>Training</span><span class="lg"><span class="ev-dot ev-court"></span>Court</span><span class="lg"><span class="ev-dot ev-holiday"></span>Holiday</span><span class="lg"><span class="ev-dot ev-other"></span>Other</span><span class="lg"><span class="ev-dot ev-personal"></span>My events</span>${on('offduty') ? '<span class="lg"><span class="ev-dot ev-offduty"></span>Off-duty jobs</span>' : ''}<span class="lg"><span class="mine-dot"></span>You’re on it</span></div>
+          <div class="cal-legend">${isManager() && !state.calMine ? '<span class="lg"><span class="ev-dot ev-off"></span>Who’s off</span>' : ''}<span class="lg"><span class="ev-dot ev-training"></span>Training</span><span class="lg"><span class="ev-dot ev-court"></span>Court</span><span class="lg"><span class="ev-dot ev-holiday"></span>Holiday</span><span class="lg"><span class="ev-dot ev-other"></span>Other and my events</span>${on('offduty') ? '<span class="lg"><span class="ev-dot ev-offduty"></span>Off-duty jobs</span>' : ''}<span class="lg"><span class="mine-dot"></span>You’re on it</span></div>
           <div class="cal-tools">
             ${isManager() ? `<div class="seg-toggle" role="group" aria-label="Whose events">
               <button class="${state.calMine ? '' : 'on'}" data-calmine="0">Everyone’s</button><button class="${state.calMine ? 'on' : ''}" data-calmine="1">Just mine</button>
             </div>` : ''}
-            <button class="btn small${isManager() ? '' : ' primary'}" id="my-ev-new" title="Your own event: keep it private or share it">Add my event</button>
+             <button class="btn small" id="my-ev-new" title="Your own event: keep it private or share it">Add my event</button>
             ${isManager() ? '<button class="btn small primary" id="ev-new">Add event</button>' : ''}</div>
         </div>
         <div class="cal-grid">
@@ -2784,12 +2979,12 @@
             return `<div class="cal-day ${d.getMonth() !== m.getMonth() ? 'other-month' : ''} ${iso === today ? 'is-today' : ''} ${evs.some(mine) ? 'has-mine' : ''}" data-day="${iso}">
               <div class="cal-num">${d.getDate()}${evs.some(mine) ? '<span class="mine-dot" title="You’re on an event this day"></span>' : ''}</div>
               ${offLine(iso)}
-              ${evs.slice(0, 3).map((e) => `<button class="ev ev-${e.kind} ${mine(e) ? 'ev-is-mine' : ''}" data-ev="${e.id}" title="${esc(e.title)}">${mine(e) ? '<span class="mine-dot"></span>' : ''}${e.all_day ? '' : `<span class="ev-time">${esc(fmtTime(e.starts_at).replace(':00', '').replace(' ', '').toLowerCase())}</span> `}${esc(e.title)}</button>`).join('')}
+              ${evs.slice(0, 3).map((e) => `<button class="ev ev-${e.kind === 'personal' ? 'other' : e.kind} ${mine(e) ? 'ev-is-mine' : ''}" data-ev="${e.id}" title="${esc(evLabel(e))}: ${esc(e.title)}${mine(e) ? ' (you’re on it)' : ''}">${mine(e) ? '<span class="mine-dot"></span>' : ''}${e.all_day ? '' : `<span class="ev-time">${esc(fmtTime(e.starts_at).replace(':00', '').replace(' ', '').toLowerCase())}</span> `}${esc(e.title)}</button>`).join('')}
               ${evs.length > 3 ? `<button class="ev-more" data-more="${iso}">+${evs.length - 3} more</button>` : ''}
             </div>`;
           }).join('')}
         </div>
-        <p class="hint cal-tap-hint">Tap a day to see what’s on it.</p>
+        <p class="hint cal-tap-hint">Tap a day to see what’s on it. A ringed dot is an event you’re on.</p>
       </section>
 
       <section class="card">
@@ -3245,7 +3440,7 @@
       const last = rows.filter((r) => secs.includes(r.section)).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0];
       if (!last) return '';
       const who = last.updated_by ? dirName(last.updated_by) : '';
-      return `<p class="hint info-updated">Updated ${esc(fmtShort(isoDate(new Date(last.updated_at))))}${who && who !== 'Unknown' ? ` by ${esc(who)}` : ''}</p>`;
+      return `<p class="hint info-updated">Updated ${esc(fmtDate(isoDate(new Date(last.updated_at))))}${who && who !== 'Unknown' ? ` by ${esc(who)}` : ''}</p>`;
     };
     const addBtn = (sec, label) => mgr ? `<button type="button" class="btn small" data-info-add="${sec}">${label}</button>` : '';
     const editCell = (r) => mgr ? `<td class="info-edit"><button type="button" class="btn-link" data-info-edit="${r.id}" aria-label="Edit">✎ Edit</button></td>` : '';
@@ -3464,7 +3659,7 @@
           <div class="job-spots"><span class="spots ${full ? 'full' : ''}">${full ? `All ${j.spots} spot${j.spots === 1 ? '' : 's'} filled` : `${j.spots - approved.length} of ${j.spots} spot${j.spots === 1 ? '' : 's'} open`}</span>
             ${approved.length ? ` · ${approved.map((r) => `<span class="chip muted-chip">${esc(dirName(r.user_id))}</span>`).join(' ')}` : ''}</div>
           ${isManager() && pending.length ? `<div class="job-requests"><strong>Requests (${pending.length}):</strong>
-            ${pending.map((r) => `<div class="req-row"><span>${esc(dirName(r.user_id))}${r.note ? ` <span class="muted">— ${esc(r.note)}</span>` : ''} <span class="muted">· ${esc(new Date(r.created_at).toLocaleString())}</span></span>
+            ${pending.map((r) => `<div class="req-row"><span>${esc(dirName(r.user_id))}${r.note ? ` <span class="muted">— ${esc(r.note)}</span>` : ''} <span class="muted">· ${esc(fmtDateTime(r.created_at))}</span></span>
               ${canApproveTimeOff() ? `<span><button class="btn small primary" data-decide="${r.id}" data-to="approved" ${full ? 'disabled title="All spots are filled"' : ''}>Approve</button>
               <button class="btn small danger" data-decide="${r.id}" data-to="declined">Decline</button></span>` : ''}</div>`).join('')}</div>` : ''}
           ${isManager() && approved.length ? `<div class="job-requests muted-block">${approved.map((r) => `<div class="req-row"><span>✓ ${esc(dirName(r.user_id))}</span>${canApproveTimeOff() ? `<button class="btn-link small-link" data-decide="${r.id}" data-to="requested">Undo approval</button>` : ''}</div>`).join('')}</div>` : ''}
@@ -4617,7 +4812,9 @@
 
     const chips = (p) => [
       on('shifts') && p.is_supervisor ? '<span class="chip muted-chip">Supervisor</span>' : '',
-      ...active.filter((d) => !d.everyone && has.has(`${p.id}|${d.id}`)).map((d) => `<span class="chip">${esc(d.name)}</span>`),
+      // a special duty named like the role (e.g. a "Supervisor" duty) isn't shown twice
+      ...active.filter((d) => !d.everyone && has.has(`${p.id}|${d.id}`) && !(on('shifts') && p.is_supervisor && /^supervisor/i.test(d.name)))
+        .map((d) => `<span class="chip" title="Special duty">${esc(d.name)}</span>`),
       p.hours_cap ? `<span class="chip muted-chip">${hrs(p.hours_cap)}-hr cap</span>` : '',
       p.no_timesheet ? '<span class="chip muted-chip">No timesheets</span>' : ''
     ].filter(Boolean).join(' ');
@@ -4644,7 +4841,7 @@
           <button class="btn" type="button" id="tm-invite">+ Invite someone</button>
         </div>
         <div class="table-wrap"><table class="list team-list">
-          <thead><tr><th>Name <span class="count muted-count">${current.length}</span></th><th>Role</th>${showShift ? '<th>Shift</th>' : ''}${showComp ? '<th class="num">Comp hrs</th>' : ''}${showUni ? '<th class="num">Uniform left</th>' : ''}</tr></thead>
+          <thead><tr><th>Name <span class="count muted-count">${current.length}</span></th><th>Role</th>${showShift ? '<th>Shift</th>' : ''}${showComp ? '<th class="num" title="Comp time each person has left, in hours">Comp balance (hrs)</th>' : ''}${showUni ? '<th class="num">Uniform left</th>' : ''}</tr></thead>
           <tbody>${current.map((p) => `<tr data-id="${p.id}" class="click-row">
             <td><div class="tm-name"><button type="button" class="btn-link name-link" data-person="${p.id}">${esc(p.full_name || '(no name)')}</button> ${chips(p)}</div><div class="tm-email">${esc(p.email)}</div></td>
             <td>${esc(roleLabel(p))}</td>
