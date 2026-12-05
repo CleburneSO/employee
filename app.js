@@ -3786,6 +3786,8 @@
   /* ---------------- case numbers ---------------- */
   const CASES_PER_PAGE = 30;
   const KINDS = ['A', 'I/O'];
+  const KIND_NAMES = { A: 'Arrest', 'I/O': 'Incident/Offense Report' };
+  const kindOptions = (cur = '') => KINDS.map((k) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${k} – ${KIND_NAMES[k]}</option>`).join('');
   const localToday = () => isoDate(new Date());
   const myInitials = () => (state.profile.full_name || '').split(/\s+/).filter(Boolean)
     .map((w) => w[0]).filter((c) => /[a-z]/i.test(c)).slice(0, 3).join('').toUpperCase();
@@ -3822,8 +3824,8 @@
         <form id="case-form" class="case-form" autocomplete="off">
           <div class="row">
             <label>Date<input type="date" name="case_date" value="${localToday()}" required></label>
-            <label class="narrow">INTS<input name="initials" value="${esc(myInitials())}" maxlength="4" required></label>
-            <label class="narrow">A – I/O<select name="kind"><option value=""></option>${KINDS.map((k) => `<option>${k}</option>`).join('')}</select></label>
+            <label class="narrow" title="Your initials">INTS<input name="initials" value="${esc(myInitials())}" maxlength="4" required aria-label="INTS (your initials)"></label>
+            <label class="kind-label">A – I/O<select name="kind"><option value="">Pick one</option>${kindOptions()}</select></label>
           </div>
           <div class="row">
             <label>Victim / Defendant<input name="victim_defendant"></label>
@@ -3912,7 +3914,7 @@
   function caseTable(rows) {
     if (!rows.length) return '<p class="muted">No case numbers yet.</p>';
     return `<div class="table-wrap"><table class="list case-log">
-      <thead><tr><th>Date</th><th>INTS</th><th>Victim / Defendant</th><th>A – I/O</th><th>Charge</th><th class="num">Case #</th><th></th></tr></thead>
+      <thead><tr><th>Date</th><th title="Initials">INTS</th><th>Victim / Defendant</th><th title="A = Arrest, I/O = Incident/Offense Report">A – I/O</th><th>Charge</th><th class="num">Case #</th><th></th></tr></thead>
       <tbody>${rows.map((c) => `<tr class="${c.void ? 'is-void' : ''}">
         <td>${esc(fmtShort(c.case_date))}</td>
         <td>${esc(c.initials)}</td>
@@ -3935,8 +3937,8 @@
         <form id="case-edit" autocomplete="off">
           <div class="row">
             <label>Date<input type="date" name="case_date" value="${esc(c.case_date)}" required ${dis}></label>
-            <label class="narrow">INTS<input name="initials" value="${esc(c.initials)}" maxlength="4" ${dis}></label>
-            <label class="narrow">A – I/O<select name="kind" ${dis}><option value=""></option>${KINDS.map((k) => `<option ${k === c.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+            <label class="narrow" title="Initials">INTS<input name="initials" value="${esc(c.initials)}" maxlength="4" ${dis} aria-label="INTS (initials)"></label>
+            <label class="kind-label">A – I/O<select name="kind" ${dis}><option value=""></option>${kindOptions(c.kind)}</select></label>
           </div>
           <label>Victim / Defendant<input name="victim_defendant" value="${esc(c.victim_defendant || '')}" ${dis}></label>
           <label>Charge<input name="charge" value="${esc(c.charge || '')}" ${dis}></label>
