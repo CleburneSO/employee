@@ -263,7 +263,7 @@
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, select, textarea, [contenteditable]')) return;
     if (!$('#modal').classList.contains('hidden')) return;
     if (e.key === 'j' || e.key === 'k') {
-      const items = $$('#view table.list td.right .btn, #view .todo-item .btn').filter((b) => b.offsetParent);
+      const items = $$('#view table.list td.right .btn, #view .todo-item').filter((b) => b.offsetParent);
       if (!items.length) return;
       e.preventDefault();
       const i = items.indexOf(document.activeElement);
@@ -2163,7 +2163,7 @@
         <td class="note">${esc(uniformSummary(o))}</td>
         <td class="num">${money(uniformAmount(o))}</td>
         <td>${uniformBadge(o)}</td>
-        <td class="right">${!mgr && o.status === 'pending' ? `<button class="btn small danger" data-uo-cancel="${o.id}">Cancel request</button> ` : ''}<button class="btn small" data-uo="${o.id}">${mgr && o.status === 'pending' && canApproveTimeOff() ? 'Review' : 'View'}</button></td>
+        <td class="right"><button class="btn small" data-uo="${o.id}">${mgr && o.status === 'pending' && canApproveTimeOff() ? 'Review' : 'View'}</button>${!mgr && o.status === 'pending' ? ` <button class="btn-link danger-link" data-uo-cancel="${o.id}">Cancel request</button>` : ''}</td>
       </tr>`).join('')}</tbody></table></div>`;
   }
   function bindUniformButtons(el, list) {
@@ -2335,8 +2335,8 @@
             <thead><tr><th>Galls item # or link</th><th>Description</th><th>Size</th><th>Qty</th><th>Price each</th><th class="num">Total</th><th></th></tr></thead>
             <tbody id="uo-rows">${lineRow()}</tbody>
           </table></div>
-          <button type="button" class="btn small" id="uo-add">+ Add another item</button>
-          <p class="uo-total">Total: <strong id="uo-total">${money(0)}</strong> <span class="hint" id="uo-left">You have ${money(available)} available.</span></p>
+          <div class="uo-foot"><button type="button" class="btn small" id="uo-add">+ Add another item</button>
+            <p class="uo-total">Total: <strong id="uo-total">${money(0)}</strong> <span class="hint" id="uo-left">You have ${money(available)} available.</span></p></div>
           <label>Note (optional)<textarea name="note" rows="2" maxlength="1000"></textarea></label>
           <button class="btn primary" type="submit" id="uo-submit">Submit request</button>
         </form>
@@ -4813,7 +4813,6 @@
     const showComp = on('comp') && (!compPerPerson || people.some((p) => p.comp_time)), showUni = on('uniforms'), showShift = on('shifts');
 
     const chips = (p) => [
-      on('shifts') && p.is_supervisor ? '<span class="chip muted-chip">Supervisor</span>' : '',
       // a special duty named like the role (e.g. a "Supervisor" duty) isn't shown twice
       ...active.filter((d) => !d.everyone && has.has(`${p.id}|${d.id}`) && !(on('shifts') && p.is_supervisor && /^supervisor/i.test(d.name)))
         .map((d) => `<span class="chip" title="Special duty">${esc(d.name)}</span>`),

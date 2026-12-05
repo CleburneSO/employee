@@ -882,3 +882,20 @@
 }
 @media screen and (max-width: 760px) { .desk-only { display: none; } }
 @media screen and (max-width: 760px) { table.list td.pick input, table.list th.pick input { width: 22px; height: 22px; } table.list.bulk td.pick { left: .7rem; top: .85rem; } }
+@media screen {
+  /* layout pass: grid and flex children may shrink below their text, so long lines wrap instead of pushing out of the card */
+  .todo > li { min-width: 0; }
+  @media (max-width: 640px) { .todo-t span { white-space: normal; } }
+  /* phone cards: a hovered row tints the whole card, not an inset box */
+  @media (max-width: 760px) {
+    .team-list tr.click-row:hover td, :root[data-theme="dark"] .team-list tr.click-row:hover td { background: transparent; }
+    .team-list tr.click-row:hover { border-color: var(--line-strong); }
+  }
+}
+@media screen {
+  /* uniform order: the running total sits with the lines it adds up, the note starts a new group */
+  .uo-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: .6rem 0 1.25rem; }
+  .uo-foot .uo-total { margin: 0; text-align: right; }
+  .uo-foot .uo-total .hint { display: inline; margin: 0 0 0 .35rem; }
+  @media (max-width: 480px) { .uo-foot .uo-total { text-align: left; } }
+}
