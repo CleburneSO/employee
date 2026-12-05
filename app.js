@@ -501,7 +501,7 @@
         <ul class="auth-brand-list"><li>${icon('clock')}Timesheets &amp; time off</li><li>${icon('calendar')}Schedules &amp; announcements</li><li>${icon('shield')}Secure, recorded access</li></ul>
       </section>
       <div class="auth-side">
-        <div class="card auth-card">
+        <main class="card auth-card">
           ${logoImg('auth-logo')}
           <h1 class="auth-org">${esc(ORG)}</h1>
           ${PORTAL_LABEL ? `<p class="portal-label-auth">${esc(PORTAL_LABEL)} portal</p>` : ''}
@@ -517,7 +517,7 @@
           </form>
           <button class="btn-link" id="toggle-mode">${reset ? 'Back to sign in' : 'Forgot password?'}</button>
           <p class="auth-legal">${icon('lock')}Authorized personnel only. Activity on this site is recorded.</p>
-        </div>
+        </main>
         ${footerHTML()}
       </div>
     </div>`;
@@ -746,7 +746,14 @@
     $('#signout').onclick = () => sb.auth.signOut();
     bindThemeToggle();
     startIdleWatch();
-    $$('.tabs button[data-view]').forEach((b) => { b.onclick = () => { setMenuOpen(false); showView(b.dataset.view); window.scrollTo(0, 0); }; });
+    $$('.tabs button[data-view]').forEach((b) => {
+      b.onclick = async () => {
+        setMenuOpen(false); window.scrollTo(0, 0);
+        await showView(b.dataset.view);
+        const h = $('#page-head:not([hidden]) h1') || $('#view h1, #view h2');
+        if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+      };
+    });
     $('#menu-toggle').onclick = (e) => { e.stopPropagation(); setMenuOpen(!$('.shell').classList.contains('nav-open')); };
     $('#sb-scrim').onclick = () => setMenuOpen(false);
     $('#sb-collapse').onclick = () => {
@@ -801,8 +808,10 @@
   function setMenuOpen(open) {
     const shell = $('.shell');
     if (!shell) return;
+    const wasOpen = shell.classList.contains('nav-open');
     shell.classList.toggle('nav-open', open);
     $('#menu-toggle')?.setAttribute('aria-expanded', open);
+    if (wasOpen && !open && $('.sidebar')?.contains(document.activeElement) && $('#menu-toggle')?.offsetParent) $('#menu-toggle').focus({ preventScroll: true });
   }
   const closeUserMenu = () => { const d = $('#user-drop'); if (d && !d.hidden) { d.hidden = true; $('#user-btn')?.setAttribute('aria-expanded', 'false'); } };
   document.addEventListener('click', (e) => {
@@ -4972,13 +4981,13 @@
 
   function dutyRow(d) {
     return `<tr data-id="${esc(d.id)}" class="${d.id ? '' : 'new-duty'}">
-      <td><input class="d-name" value="${esc(d.name)}" placeholder="${d.id ? '' : 'New, e.g. DEA'}"></td>
-      <td><input class="d-label" value="${esc(d.label)}" placeholder="e.g. DEA Overtime Hours"></td>
-      <td><input class="d-note" value="${esc(d.note)}" placeholder="Optional"></td>
-      <td><input class="d-default" type="number" min="0" step="0.25" value="${Number(d.default_hours) || ''}" placeholder="0"></td>
-      <td class="center"><input type="checkbox" class="d-everyone" ${d.everyone ? 'checked' : ''}></td>
+      <td><input class="d-name" value="${esc(d.name)}" placeholder="${d.id ? '' : 'New, e.g. DEA'}" aria-label="${d.id ? `Name of ${esc(d.name)}` : 'Name of the new duty'}"></td>
+      <td><input class="d-label" value="${esc(d.label)}" placeholder="e.g. DEA Overtime Hours" aria-label="Timesheet line for ${d.id ? esc(d.name) : 'the new duty'}"></td>
+      <td><input class="d-note" value="${esc(d.note)}" placeholder="Optional" aria-label="Note for ${d.id ? esc(d.name) : 'the new duty'}"></td>
+      <td><input class="d-default" type="number" min="0" step="0.25" value="${Number(d.default_hours) || ''}" placeholder="0" aria-label="Default hours for ${d.id ? esc(d.name) : 'the new duty'}"></td>
+      <td class="center"><input type="checkbox" class="d-everyone" ${d.everyone ? 'checked' : ''} aria-label="Everyone gets ${d.id ? esc(d.name) : 'the new duty'}"></td>
       <td class="center"><input type="checkbox" class="d-paid" ${d.paid !== false ? 'checked' : ''} title="Add these hours to Total Hours To Be Paid"></td>
-      <td class="center"><input type="checkbox" class="d-active" ${d.active ? 'checked' : ''}></td>
+      <td class="center"><input type="checkbox" class="d-active" ${d.active ? 'checked' : ''} aria-label="${d.id ? esc(d.name) : 'The new duty'} is active"></td>
       <td class="right"><button class="btn small ${d.id ? '' : 'primary'} d-save">${d.id ? 'Save' : 'Add'}</button></td>
     </tr>`;
   }

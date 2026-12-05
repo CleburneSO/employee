@@ -22,6 +22,7 @@ A free/low-cost employee portal:
 | `app.js` | All the app logic |
 | `style.css` | Styling |
 | `config.js` | Your Supabase URL + key (edit this) |
+| `vendor/supabase-js-2.120.0.js` | The Supabase library (MIT, license beside it), served from this site so every visit runs the exact reviewed version. To update: download `dist/umd/supabase.js` from the new `@supabase/supabase-js` release on npm, save it here under the new version number, and change the file name in `index.html` and `jail/index.html` |
 | `schema.sql` | The whole database: tables, functions, triggers and security rules. Safe to re-run in Supabase. After changing the database in Supabase, use **Download database setup** and update this file |
 
 ## Setup (about 15 minutes)
