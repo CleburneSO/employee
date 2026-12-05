@@ -498,7 +498,6 @@
         <img src="${esc(SEAL)}" alt="" class="auth-seal" onerror="this.remove()">
         <div class="auth-brand-name">${esc(orgParts().join(' '))}</div>
         <div class="auth-brand-sub">Employee Portal${PORTAL_LABEL ? ` · ${esc(PORTAL_LABEL)}` : ''}</div>
-        <ul class="auth-brand-list"><li>${icon('clock')}Timesheets &amp; time off</li><li>${icon('calendar')}Schedules &amp; announcements</li><li>${icon('shield')}Secure, recorded access</li></ul>
       </section>
       <div class="auth-side">
         <main class="card auth-card">
@@ -797,8 +796,8 @@
     ph.hidden = !h;
     if (!h) { ph.innerHTML = ''; return; }
     const title = v === 'timeoff' && hasComp(state.profile) ? 'Time Off & Comp' : h[0];
-    const sub = v === 'timeoff' && hasComp(state.profile) ? 'Request time off, use or log comp time, and see your balance' : h[1];
-    ph.innerHTML = `<h1>${esc(title)}</h1><p>${esc(sub)}</p>`;
+    const sub = v === 'tsfor' ? h[1] : '';
+    ph.innerHTML = `<h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}`;
   }
   const skeleton = () => `<div class="skel" aria-label="Loading"><div class="skel-card"><span></span><span></span><span class="short"></span></div>
     <div class="skel-card"><span></span><span class="short"></span></div></div>`;
@@ -846,7 +845,7 @@
     const box = $('#due');
     $('.waiting-line', box || document)?.remove();
     if (!box || !n || state.view !== 'calendar') return;
-    box.insertAdjacentHTML('afterbegin', `<div class="period-line waiting-line"><span>${icon('check')}<strong>${n} waiting for your approval</strong></span>
+    box.insertAdjacentHTML('afterbegin', `<div class="period-line waiting-line"><span>${icon('inbox')}<strong>${n} waiting for your approval</strong></span>
       <button class="btn small primary" type="button" id="waiting-go">Review</button></div>`);
     $('#waiting-go').onclick = () => { showView(view); window.scrollTo(0, 0); };
   }
@@ -2456,7 +2455,7 @@
     el.innerHTML = `
       <section class="card todo-card"><h2>Needs your attention</h2>
         ${todo.length ? `<ul class="todo">${todo.map(([view, scroll, n, what, sub, go]) => `<li><button type="button" class="todo-item" data-go="${view}"${scroll ? ` data-scroll="${scroll}"` : ''}>
-          <span class="todo-n">${n}</span><span class="todo-t"><strong>${esc(what)}</strong><span>${esc(sub)}</span></span><span class="todo-go">${esc(go)} →</span></button></li>`).join('')}</ul>`
+          <span class="todo-t"><strong>${n} ${esc(what)}</strong><span>${esc(sub)}</span></span><span class="todo-go">${esc(go)} →</span></button></li>`).join('')}</ul>`
           : `<p class="todo-clear">${icon('check')}You’re all caught up. Nothing is waiting on you.</p>`}
       </section>
       <section class="card whos-off" id="whos-off">
@@ -2543,7 +2542,7 @@
           title="${esc(dateRange(r.start_date, r.end_date))}">${esc(personName(r.user_id, 'Unknown'))} <span>${esc(offLabel(r))}${r.status === 'pending' ? ' · pending' : ''}</span></button>`).join('')
           : '<span class="hint">No one off</span>'}</div>
       </li>`).join('')}</ul>
-      <p class="hint wo-key">Approved vacation, sick and comp time, on the days each person was scheduled to work${rot ? '' : '. A and B shift requests show on every day until there are enough recent timesheets to tell which days each shift works'}. Pending requests are shown dashed. Tap a name to open the request.</p>`;
+      <p class="hint wo-key">Dashed names are still pending.${rot ? '' : ' A and B shift requests show every day until there are enough timesheets to tell which days each shift works.'}</p>`;
     $$('[data-wo]', box).forEach((b) => { b.onclick = () => openOffRequest(b.dataset.wo); });
   }
   async function openOffRequest(id) {
@@ -2583,18 +2582,17 @@
       ${missingCount ? `<section class="card" id="missing"><h2>Haven’t submitted a timesheet <span class="count">${missingCount}</span></h2>
         ${missing.map(({ p, list }) => `<h3 class="due-period">${esc(periodLabel(p))} <span class="muted">${periodEnd(p) === today ? 'due today' : `was due ${esc(fmtShort(periodEnd(p)))}`}</span></h3>
           <div class="due-people">${list.map((x) => `<button type="button" class="chip chip-btn ${x.sentBack ? '' : 'muted-chip'}" data-person="${esc(x.id)}" title="${x.sentBack ? 'Sent back, not resubmitted yet' : 'Not submitted'}: open their profile to fill it out for them">${esc(x.full_name || x.email)}${x.id === me() ? ' (you)' : ''}${x.sentBack ? ' (sent back)' : ''}</button>`).join(' ')}</div>`).join('')}
-        <p class="hint">Tap a name to open their profile, where you can fill it out for them.</p>
+        <p class="hint">Tap a name to fill it out for them.</p>
       </section>` : ''}
       <section class="card"><div class="card-head"><h2>Timesheets awaiting approval <span class="count">${ts.data.length}</span></h2>
           ${ts.data.length > 1 ? '<button type="button" class="btn small" id="ts-bulk" disabled>Approve and lock selected</button>' : ''}</div>
         <div id="ts-pending">${ts.data.length ? timesheetTable(ts.data, true, ts.data.length > 1, true) : '<p class="muted">Nothing waiting.</p>'}</div>
-        ${ts.data.length > 1 ? '<p class="hint">Tick the ones you’ve checked to approve them together. Open one to read it or send it back.</p>' : ''}
-        <p class="hint desk-only">On a computer: <kbd>j</kbd> and <kbd>k</kbd> move through the lists, <kbd>Enter</kbd> opens one, <kbd>?</kbd> shows all shortcuts.</p></section>
+</section>
       <section class="card"><div class="card-head"><h2>Time off awaiting approval <span class="count">${to.data.length}</span></h2>
           ${toBulk ? '<button type="button" class="btn small" id="to-bulk" disabled>Approve selected</button>' : ''}</div>
         ${timeOffApprovers().length ? `<p class="hint">Approved or denied by ${esc(approverNames())}.</p>` : ''}
         <div id="to-pending">${to.data.length ? timeOffTable(to.data, true, toBulk, true) : '<p class="muted">Nothing waiting.</p>'}</div>
-        ${toBulk ? '<p class="hint">Tick the ones you’ve checked to approve them together. Open one to see the details or deny it. Comp earned is always opened one at a time.</p>' : ''}</section>
+</section>
       ${on('uniforms') ? `<section class="card"><h2>Uniform orders awaiting approval <span class="count">${uo.data.length}</span></h2>
         <div id="uo-pending">${uo.data.length ? uniformTable(uo.data, true) : '<p class="muted">Nothing waiting.</p>'}</div></section>` : ''}`;
     bindTimesheetButtons($('#ts-pending'), ts.data, ts.data);

@@ -941,3 +941,70 @@
 @media screen and (prefers-reduced-motion: reduce) {
   .sidebar, .shell.nav-open .sidebar, .sb-collapse .ic { transition: none; }
 }
+
+/* Cleanup: plain labels, flat lists inside cards, solid surfaces, a quiet sign-in */
+@media screen {
+  /* Sentence case everywhere on screen; capitals are for the printed forms */
+  th, .tag, .chip, .tile-t, .tile-head, .stat-label, .pf-tile-title, .day-off-h, .auto-tag, .cal-dow, :root[data-theme="dark"] .cal-dow,
+  .nav-label, .ts-cols span, table.entry .d-wd, .fill-day .fd-wd, .auth-brand-sub, .portal-label-auth, .bond-table tr.info-group td {
+    text-transform: none; letter-spacing: 0; }
+  th { font-size: .8rem; font-weight: 600; }
+  .tag, .chip { font-weight: 600; }
+  .nav-label { font-size: .75rem; font-weight: 600; }
+
+  /* Announcements: rows divided by a rule, not boxes inside the card */
+  .ann, :root[data-theme="dark"] .ann, .ann.pinned, :root[data-theme="dark"] .ann.pinned {
+    background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .9rem 0; margin: 0; }
+  .card-head + .ann { border-top: 0; padding-top: .25rem; }
+  .ann:last-child { padding-bottom: 0; }
+
+  /* Dashboard: the to-do list reads as a list */
+  .todo { gap: 0; }
+  .todo > li + li { border-top: 1px solid var(--line); }
+  .todo-item, :root[data-theme="dark"] .todo-item { border: 0; border-radius: var(--radius-sm); background: none; padding: .85rem .6rem; margin: 0 -.6rem; width: calc(100% + 1.2rem); }
+  .todo-item:hover { background: var(--surface-2); border: 0; }
+  .todo-t strong { font-size: .98rem; }
+  .waiting-line .ic { color: var(--muted); }
+
+  /* Tables inside a card: the card is the container, the table is just rows */
+  .card .table-wrap { border: 0; border-radius: 0; }
+  .card .table-wrap > table.list th, :root[data-theme="dark"] .card .table-wrap > table.list th { background: none; border-bottom: 1px solid var(--line-strong); }
+  .card .table-wrap > table.list th:first-child, .card .table-wrap > table.list td:first-child { padding-left: 0; }
+  .card .table-wrap > table.list th:last-child, .card .table-wrap > table.list td:last-child { padding-right: 0; }
+
+  /* Phone tables: rows divided by a rule inside the card, plain labels, highlighted rows tinted (no side stripe) */
+  @media (max-width: 760px) {
+    table.list td::before { text-transform: none; letter-spacing: 0; font-size: .82rem; font-weight: 500; }
+    .card table.list tr, :root[data-theme="dark"] .card table.list tr {
+      background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; margin: 0; padding: .8rem 0; }
+    .card table.list tbody tr:first-child { border-top: 0; padding-top: .2rem; }
+    .card table.list.bulk tr, :root[data-theme="dark"] .card table.list.bulk tr { padding-left: 2.4rem; }
+    .card table.list.bulk td.pick { left: 0; top: 1.05rem; }
+    .card table.list.bulk tbody tr:first-child td.pick { top: .45rem; }
+    .card table.list tr.is-earned, :root[data-theme="dark"] .card table.list tr.is-earned,
+    .card table.list tr.is-me, :root[data-theme="dark"] .card table.list tr.is-me,
+    table.list tr.is-earned, :root[data-theme="dark"] table.list tr.is-earned, table.list tr.is-me, :root[data-theme="dark"] table.list tr.is-me {
+      box-shadow: none; border-radius: var(--radius-sm); padding-left: .7rem; padding-right: .7rem; }
+    .card table.list tr.is-earned, :root[data-theme="dark"] .card table.list tr.is-earned { background: color-mix(in srgb, var(--primary) 7%, var(--card)); }
+    .card table.list tr.is-me, :root[data-theme="dark"] .card table.list tr.is-me { background: color-mix(in srgb, var(--gold) 8%, var(--card)); }
+  }
+
+  /* Coming up: your own events carry the "You" chip; no tinted boxes */
+  .agenda li.is-mine, :root[data-theme="dark"] .agenda li.is-mine { background: none; border-radius: 0; }
+  @media (max-width: 640px) {
+    .agenda-item, #view:has(> .card .cal-grid) .agenda-item { grid-template-columns: 1fr; padding-left: 0; padding-right: 0; }
+    .agenda-item .tag { grid-row: auto; justify-self: start; }
+    .ann-date { margin-left: 0; flex-basis: 100%; order: 9; }
+  }
+
+  /* Solid surfaces: no frosted glass */
+  .topbar, :root[data-theme="dark"] .topbar { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .modal { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .ts-bar, .ts-cols { background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+  /* Sign-in: the seal and the name on the brand green */
+  .auth-brand { background: #1a2013; }
+  .auth-brand::after { content: none; }
+  .auth-seal { box-shadow: none; }
+  .auth-brand-sub { color: #b9c1ad; font-weight: 500; font-size: 1rem; }
+}
